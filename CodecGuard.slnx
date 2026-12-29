@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CodecGuard.Core/CodecGuard.Core.csproj" />
+    <Project Path="src/CodecGuard.Tray/CodecGuard.Tray.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CodecGuard.Tests/CodecGuard.Tests.csproj" />
+  </Folder>
+</Solution>
