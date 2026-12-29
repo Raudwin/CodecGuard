@@ -109,8 +109,8 @@ internal interface IMMDeviceEnumerator
     );
     void GetDefaultAudioEndpoint(EDataFlow dataFlow, int role, out IMMDevice endpoint);
     void GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
-    void RegisterEndpointNotificationCallback(IntPtr client);
-    void UnregisterEndpointNotificationCallback(IntPtr client);
+    void RegisterEndpointNotificationCallback(IMMNotificationClient client);
+    void UnregisterEndpointNotificationCallback(IMMNotificationClient client);
 }
 
 [
@@ -242,6 +242,8 @@ internal interface IAudioSessionManager2
     void GetAudioSessionControl(ref Guid id, uint flags, out IntPtr control);
     void GetSimpleAudioVolume(ref Guid id, uint flags, out IntPtr volume);
     void GetSessionEnumerator(out IAudioSessionEnumerator sessions);
+    void RegisterSessionNotification(IAudioSessionNotification callback);
+    void UnregisterSessionNotification(IAudioSessionNotification callback);
 }
 
 [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -255,4 +257,42 @@ internal interface IAudioSessionEnumerator
 internal interface IAudioSessionControl
 {
     void GetState(out int state);
+    void GetDisplayName(out IntPtr name);
+    void SetDisplayName(IntPtr name, IntPtr context);
+    void GetIconPath(out IntPtr path);
+    void SetIconPath(IntPtr path, IntPtr context);
+    void GetGroupingParam(out Guid group);
+    void SetGroupingParam(ref Guid group, IntPtr context);
+    void RegisterAudioSessionNotification(IAudioSessionEvents callback);
+    void UnregisterAudioSessionNotification(IAudioSessionEvents callback);
+}
+
+// Only session state and endpoint changes matter. Unused native pointers
+// never leave their callback and no audio data is requested.
+[ComVisible(true), Guid("641DD20B-4D41-49CC-ABA3-174B9477BB08"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionNotification
+{
+    void OnSessionCreated(IAudioSessionControl session);
+}
+
+[ComVisible(true), Guid("24918ACC-64B3-37C1-8CA9-74A66E9957A8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionEvents
+{
+    void OnDisplayNameChanged(IntPtr name, IntPtr context);
+    void OnIconPathChanged(IntPtr path, IntPtr context);
+    void OnSimpleVolumeChanged(float volume, int muted, IntPtr context);
+    void OnChannelVolumeChanged(uint count, IntPtr volumes, uint channel, IntPtr context);
+    void OnGroupingParamChanged(IntPtr group, IntPtr context);
+    void OnStateChanged(int state);
+    void OnSessionDisconnected(int reason);
+}
+
+[ComVisible(true), Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IMMNotificationClient
+{
+    void OnDeviceStateChanged(IntPtr id, DeviceState state);
+    void OnDeviceAdded(IntPtr id);
+    void OnDeviceRemoved(IntPtr id);
+    void OnDefaultDeviceChanged(EDataFlow flow, int role, IntPtr id);
+    void OnPropertyValueChanged(IntPtr id, PropertyKey key);
 }

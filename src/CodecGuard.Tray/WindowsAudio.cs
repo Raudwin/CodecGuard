@@ -7,7 +7,7 @@ namespace CodecGuard.Tray;
 // A short-lived Core Audio lookup. Never target a default device or match by name.
 internal sealed class WindowsAudio
 {
-    private readonly IMMDeviceEnumerator devices = (IMMDeviceEnumerator)Activator.CreateInstance(
+    internal readonly IMMDeviceEnumerator Devices = (IMMDeviceEnumerator)Activator.CreateInstance(
         Type.GetTypeFromCLSID(ComIds.MMDeviceEnumeratorClsid, true)!)!;
 
     internal static bool LegacyRunning()
@@ -17,9 +17,9 @@ internal sealed class WindowsAudio
         return processes.Length > 0;
     }
 
-    private IEnumerable<IMMDevice> Active(EDataFlow flow)
+    internal IEnumerable<IMMDevice> Active(EDataFlow flow)
     {
-        devices.EnumAudioEndpoints(flow, DeviceState.Active, out var set);
+        Devices.EnumAudioEndpoints(flow, DeviceState.Active, out var set);
         set.GetCount(out uint count);
         for (uint i = 0; i < count; i++)
         {
@@ -82,7 +82,7 @@ internal sealed class WindowsAudio
 
     private IKsControl Control(string filter)
     {
-        devices.GetDevice(filter, out var audio);
+        Devices.GetDevice(filter, out var audio);
         var iid = ComIds.KsControlIid;
         audio.Activate(ref iid, ComIds.ClsCtxAll, IntPtr.Zero, out var control);
         return (IKsControl)control;
@@ -102,12 +102,13 @@ internal sealed class WindowsAudio
         Marshal.ThrowExceptionForHR(hr);
     }
 
-    public Action Disconnect(ulong address, Guid container)
+    public Action Disconnect(ulong address, Guid container, MicrophoneGuard microphone)
     {
         if (LegacyRunning()) throw new InvalidOperationException("AAC Guard is running.");
         var filter = Resolve(address, container);
         // Keep the last check as close as possible to the disconnect request.
-        if (CaptureActive()) throw new InvalidOperationException("A microphone is in use.");
+        if (microphone.BlockReason(CaptureActive()) is { } reason)
+            throw new InvalidOperationException(reason);
         Request(filter, KsBluetoothAudio.OneShotDisconnect);
         // Keep the original filter identity even after Windows removes the active endpoint.
         return () => new WindowsAudio().Request(filter, KsBluetoothAudio.OneShotReconnect);

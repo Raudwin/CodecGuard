@@ -22,6 +22,9 @@ internal sealed class MonitorContext : ApplicationContext
     private DeviceDiscovery? discovery;
     private readonly bool demo;
     private readonly RecoveryEngine recovery;
+    private readonly MicrophoneGuard microphone = new();
+    private CaptureWatcher? captureWatcher;
+    private readonly MonitorRetry captureRetry;
     private readonly bool allowRecovery;
     private readonly System.Windows.Forms.Timer retryTimer = new() { Interval = 250 };
     private IReadOnlyDictionary<ulong, Headphones> inventory = new Dictionary<ulong, Headphones>();
@@ -104,10 +107,12 @@ internal sealed class MonitorContext : ApplicationContext
         this.demo = demo;
         traceRetry = new(StartTrace);
         discoveryRetry = new(StartDiscovery);
+        captureRetry = new(SyncCapture);
         Settings = demo ? new() : Preferences.Load(SettingsPath);
         StartupEnabled = !demo && Login.Installed && Login.Enabled;
         this.allowRecovery = allowRecovery && !demo;
-        recovery = new RecoveryEngine(Disconnect, OnRecoveryStatus, () => new WindowsAudio().CaptureActive());
+        recovery = new RecoveryEngine(Disconnect, OnRecoveryStatus,
+            () => microphone.BlockReason(new WindowsAudio().CaptureActive()));
         recovery.Configure(Settings);
         recovery.Recovered += OnRecovered;
         retryTimer.Tick += (_, _) =>
@@ -284,11 +289,35 @@ internal sealed class MonitorContext : ApplicationContext
             !inventory.TryGetValue(address, out var d) || !d.Connected ||
             !devices.TryGetValue(address, out var item) || !item.RecoveryEnabled)
             throw new InvalidOperationException("Device or monitoring unavailable.");
-        return new WindowsAudio().Disconnect(address, d.Container);
+        return new WindowsAudio().Disconnect(address, d.Container, microphone);
+    }
+
+    private void SyncCapture()
+    {
+        if (!allowRecovery || !HasAutomatic || suspended || closing)
+        {
+            captureRetry.Stop();
+            captureWatcher?.Dispose();
+            captureWatcher = null;
+            return;
+        }
+        if (captureWatcher != null || captureRetry.Pending) return;
+
+        var watcher = captureWatcher = new CaptureWatcher(microphone);
+        captureRetry.Ready(Environment.TickCount64);
+        _ = watcher.Completion.ContinueWith(_ => Post(() =>
+        {
+            if (watcher != captureWatcher) return;
+            captureWatcher = null;
+            watcher.Dispose();
+            int seconds = captureRetry.Schedule(Environment.TickCount64);
+            Log(null, $"Microphone history unavailable · Live checks only · Retrying in {seconds} s");
+        }), TaskScheduler.Default);
     }
 
     private void SyncRecovery()
     {
+        SyncCapture();
         retryTimer.Enabled = recovery.Pending;
         cancelRetry.Visible = recovery.Pending;
         recoveryStatus.Text = Mode + " · " + ModeDetail;
@@ -470,7 +499,9 @@ internal sealed class MonitorContext : ApplicationContext
         {
             closing = true;
             recovery.Cancel("Exiting");
+            captureWatcher?.Dispose();
             retryTimer.Dispose();
+            captureRetry.Dispose();
             traceRetry.Dispose();
             discoveryRetry.Dispose();
             if (!demo) SystemEvents.PowerModeChanged -= PowerChanged;

@@ -25,7 +25,7 @@ internal static class RecoveryTests
                     if (failRestore) throw new IOException();
                 };
             }, (_, text) => message = text,
-                () => captureError ? throw new IOException() : capturing);
+                () => captureError ? throw new IOException() : capturing ? "A microphone is in use" : null);
         }
 
         var engine = Create();

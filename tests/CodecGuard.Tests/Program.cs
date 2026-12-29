@@ -29,6 +29,7 @@ foreach (var bad in new[] { bytes[..^1], new byte[24], TraceProtocol.Encode(prot
     catch (InvalidDataException) { Check(true, "invalid helper record rejected"); }
 }
 RecoveryTests.Run(Check);
+MicrophoneTests.Run(Check);
 var start = DateTimeOffset.UnixEpoch;
 var a = new RecoveryPolicy();
 var b = new RecoveryPolicy();
@@ -106,6 +107,11 @@ if (args.Contains("--probe"))
     using var watcher = new DeviceDiscovery(list => ready.TrySetResult(list), () => ready.TrySetResult([]));
     watcher.Start();
     var inventory = ready.Task.WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+    using var capture = new CaptureWatcher(new MicrophoneGuard());
+    Check(SpinWait.SpinUntil(() => capture.Ready || capture.Completion.IsCompleted, 5000) && capture.Ready,
+        "Core Audio capture notifications registered");
+    capture.Dispose();
+    Check(capture.Completion.Wait(5000) && capture.Error is null, "capture notifications unregistered");
     var audio = new WindowsAudio();
     var connected = inventory.Where(d => d.Connected).ToList();
     foreach (var device in connected) audio.Probe(device.Address, device.Container);

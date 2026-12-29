@@ -3,7 +3,7 @@ namespace CodecGuard.Core;
 // Serialized by the UI thread. Only production ETW events may enter this engine.
 // One device at a time across the radio, with independent cooldowns by address.
 public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong, string> report,
-    Func<bool>? captureActive = null)
+    Func<string?>? microphoneBlock = null)
 {
     private enum Phase { Waiting, Disconnected, Verifying }
     private readonly Dictionary<ulong, DateTimeOffset> cooldown = [];
@@ -73,14 +73,12 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong,
         if (attempts >= Settings.Attempts) { Fail(now, "Fallback after retry limit"); return; }
         // Skip a fallback seen during a call, even if capture ends during the grace period.
         // WindowsAudio checks again just before the actual disconnect.
-        string? blocked = null;
-        try
+        string? reason;
+        try { reason = microphoneBlock?.Invoke(); }
+        catch (Exception) { reason = "Cannot verify microphone status"; }
+        if (reason != null)
         {
-            if (captureActive?.Invoke() == true) blocked = "Recovery skipped · A microphone is in use";
-        }
-        catch (Exception) { blocked = "Recovery skipped · Cannot verify microphone status"; }
-        if (blocked != null)
-        {
+            string blocked = "Recovery skipped · " + reason;
             if (Pending) Fail(now, blocked);
             else report(id, blocked);
             return;

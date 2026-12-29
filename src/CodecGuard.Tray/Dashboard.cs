@@ -407,6 +407,7 @@ internal sealed class Dashboard : Form
         Switch("Show recovery notifications", settings.Notify,
             () => app.UpdateSettings(settings with { Notify = !settings.Notify }), !app.Recovering);
         Section("Automatic recovery");
+        Note("Retries are blocked during microphone use and for 15 seconds afterward.");
         if (app.Recovering) Note("Recovery settings are locked until the current attempt finishes.");
         Pick("Maximum attempts", settings.Attempts, [1, 2], "", v => app.UpdateSettings(settings with { Attempts = v }));
         Pick("Wait before disconnecting", settings.GraceSeconds, [2, 4, 8], " s", v => app.UpdateSettings(settings with { GraceSeconds = v }));

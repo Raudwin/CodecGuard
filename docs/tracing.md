@@ -20,11 +20,17 @@ Windows recorded 36 seconds in S0 Modern Standby on the test laptop. The tray an
 
 This checks post-wake discovery, tracing and recovery. Hibernation and sleep during an active retry remain untested on hardware.
 
+### Microphone protection
+
+With automatic recovery enabled, the tray subscribes to [new capture sessions](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registersessionnotification) and [session state changes](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionevents-onstatechanged). Any microphone can protect every device. The tray keeps a monotonic timestamp in memory, without recording audio or identifying the app. A new capture extends the 15-second protection period. Silent capture still counts.
+
+The tray also checks active sessions at scheduling and immediately before disconnecting. If a capture endpoint disappears during registration, the tray retries discovery while retaining other subscriptions. A listener failure leaves the two live checks in place while registration retries. These checks can miss calls with inactive capture or gaps longer than the protection period. A final preflight block starts the configured cooldown. Neither cooldown nor buffer expiry initiates a Bluetooth reconnect. A fresh fallback event is required.
+
 ### Active microphone test
 
 With Discord using a microphone, a Q20i power cycle led to an SBC negotiation at 44.1 kHz. A separate read-only check of Windows capture sessions briefly showed no active microphone around negotiation. CodecGuard scheduled a retry. At the final check four seconds later it detected an active microphone, canceled the disconnect and entered the configured three-minute cooldown. No automatic disconnect occurred.
 
-The two checks sample capture state at different times. Both can miss a call if capture is inactive at both checks. A block at the final check starts cooldown. Releasing the microphone or reaching the end of cooldown does not trigger a disconnect. Recovery requires a fresh fallback event.
+With the buffer enabled, a Discord mic test showed the recent-use flag clearing approximately 15 seconds after capture stopped. During a separate reconnect, the Q20i negotiated SBC at 44.1 kHz and Activity recorded “Recovery skipped · Microphone used in the last 15 seconds” before any retry was scheduled. The same test exposed a capture endpoint being invalidated during a Bluetooth profile change. After isolating endpoint registration failures and waiting for the buffer to expire, a fresh power cycle recovered from SBC to AAC at 48 kHz on the first retry in 12 seconds. No listener interruptions appeared in Activity during that reconnect.
 
 ## Deployment layout
 
