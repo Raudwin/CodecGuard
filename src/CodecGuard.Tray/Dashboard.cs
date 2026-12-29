@@ -218,7 +218,7 @@ internal sealed class Dashboard : Form
         var main = Ordered.FirstOrDefault(d => d.Connected != false);
         Hero(main);
         if (!app.Demo && !app.TraceAvailable)
-            Note("Codec tracing unavailable. Check ETW permissions or run as administrator.", true);
+            Note("Trace helper unavailable. Check the installed CodecGuard Trace task.", true);
         else if (app.LegacyActive && app.HasAutomatic) Note("Recovery paused while AAC Guard is running.", true);
         else if (!app.Demo && app.InventoryStatus.Contains("stopped")) Note(app.InventoryStatus, true);
         else if (main is { Latest: null }) Note("The codec appears after the next Bluetooth audio negotiation.");
@@ -321,9 +321,9 @@ internal sealed class Dashboard : Form
             Option("Automatic recovery", device.RecoveryEnabled, device.ToggleRecovery, device.Preferred != Codec.Unknown);
             if (device.Preferred == Codec.Unknown) Note("Choose a codec to enable automatic recovery.");
             else if (!device.RecoveryEnabled) Note("Preview only. Enable recovery to retry on the next fallback.");
-            else if (!app.TraceAvailable) Note("Recovery paused. Live tracing needs ETW permissions.", true);
+            else if (!app.TraceAvailable) Note("Recovery paused. The trace helper is unavailable.", true);
             else if (app.LegacyActive) Note("Recovery paused while AAC Guard is running.", true);
-            else Note("Up to two reconnects. Audio can briefly switch to speakers.");
+            else Note("Automatic recovery can briefly switch audio to speakers.");
         }
         if (app.Demo)
         {
@@ -357,16 +357,68 @@ internal sealed class Dashboard : Form
         foreach (var entry in app.Activity) ActivityRow(entry);
     }
 
+    private void Switch(string name, bool enabled, Action toggle, bool available = true)
+    {
+        Row(name + (enabled ? ", on" : ", off"), 46, c =>
+        {
+            c.Card();
+            c.Text(name, 16, 0, c.W - 122, c.H, 14, available ? c.P.Ink : c.P.Muted);
+            c.Text(enabled ? "On" : "Off", c.W - 98, 0, 32, c.H, 13, c.P.Muted, center: true);
+            c.Box(c.W - 54, 13, 39, 21, 10, enabled ? c.P.Accent : c.P.Background, enabled ? c.P.Accent : c.P.Muted);
+            c.Box(c.W - (enabled ? 36 : 50), 17, 14, 13, 6, enabled ? c.P.Card : c.P.Muted);
+        }, available ? toggle : null, 5);
+    }
+
+    private void Pick(string name, int current, int[] choices, string suffix, Action<int> save)
+    {
+        var label = $"{name}, {current}{suffix}";
+        Row(label, 45, c =>
+        {
+            c.Card();
+            c.Text(name, 16, 0, c.W - 125, c.H, 14, app.Recovering ? c.P.Muted : c.P.Ink);
+            c.Text($"{current}{suffix}", c.W - 111, 0, 72, c.H, 14, c.P.Accent, true, true);
+            c.Symbol("\uE70D", c.W - 41, 9, 26, 12, c.P.Muted);
+        }, app.Recovering ? null : () =>
+        {
+            var list = new ContextMenuStrip();
+            foreach (var value in choices)
+            {
+                var choice = new ToolStripMenuItem($"{value}{suffix}") { Checked = value == current };
+                choice.Click += (_, _) => save(value);
+                list.Items.Add(choice);
+            }
+            list.Closed += (_, _) => BeginInvoke(list.Dispose);
+            var row = body.Controls.OfType<Surface>().FirstOrDefault(c => c.AccessibleName == label);
+            if (row != null) list.Show(row, row.Width - Px(110), row.Height);
+            else list.Dispose();
+        }, 5);
+    }
+
     private void Settings()
     {
         Header("Settings");
+        var settings = app.Settings;
+        Section("Startup and exit");
+        if (Login.Installed && !app.Demo)
+            Switch("Start silently at sign-in", app.StartupEnabled, app.ToggleStartup);
+        Switch("Exit after successful recovery", settings.ExitOnRecovery,
+            () => app.UpdateSettings(settings with { ExitOnRecovery = !settings.ExitOnRecovery }), !app.Recovering);
+        Note("After a verified retry, both processes exit. Reopen to monitor later connections.");
+        Switch("Show recovery notifications", settings.Notify,
+            () => app.UpdateSettings(settings with { Notify = !settings.Notify }), !app.Recovering);
+        Section("Automatic recovery");
+        if (app.Recovering) Note("Recovery settings are locked until the current attempt finishes.");
+        Pick("Maximum attempts", settings.Attempts, [1, 2], "", v => app.UpdateSettings(settings with { Attempts = v }));
+        Pick("Wait before disconnecting", settings.GraceSeconds, [2, 4, 8], " s", v => app.UpdateSettings(settings with { GraceSeconds = v }));
+        Pick("Wait before reconnecting", settings.ReconnectSeconds, [3, 5, 8], " s", v => app.UpdateSettings(settings with { ReconnectSeconds = v }));
+        Pick("Cooldown after failure", settings.CooldownMinutes, [1, 3, 5, 10], " min", v => app.UpdateSettings(settings with { CooldownMinutes = v }));
         Section("Appearance");
         foreach (var theme in Enum.GetValues<Appearance>())
             Option(theme == Appearance.System ? "Use Windows theme" : theme.ToString(),
                 theme == app.Appearance, () => app.SetAppearance(theme));
         Section("Monitoring");
         Note(app.Demo ? "Simulation uses sample devices and temporary preferences." :
-            app.TraceAvailable ? "Listening for Bluetooth codec negotiations." : "Codec tracing unavailable. Check ETW permissions.", !app.TraceAvailable && !app.Demo);
+            app.TraceAvailable ? "Listening for Bluetooth codec negotiations." : "The trace helper is unavailable.", !app.TraceAvailable && !app.Demo);
         if (!app.Demo)
         {
             Note(app.HasAutomatic ? $"{app.Mode} · {app.ModeDetail}" : "Recovery is off. Enable it separately in each device’s preferences.");

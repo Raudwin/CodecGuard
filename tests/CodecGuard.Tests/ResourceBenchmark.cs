@@ -1,3 +1,4 @@
+using CodecGuard.Trace;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using CodecGuard.Tray;

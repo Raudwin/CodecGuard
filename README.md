@@ -2,7 +2,7 @@
 
 A Windows 11 tray utility that watches Bluetooth Classic audio negotiations and can retry a connection when Windows selects a fallback codec.
 
-**Automatic recovery is experimental and off by default.** Each device needs explicit opt-in. Reconnecting interrupts audio and may send playback to speakers. Windows chooses the codec and a retry cannot guarantee a change. CodecGuard installs no driver or startup task.
+**Automatic recovery is experimental and off by default.** Each device needs explicit opt-in. Reconnecting interrupts audio and may send playback to speakers. Windows chooses the codec and a retry cannot guarantee a change. The app needs no Bluetooth driver changes. Live tracing uses a separately installed helper.
 
 ## Dashboard
 
@@ -13,9 +13,15 @@ A Windows 11 tray utility that watches Bluetooth Classic audio negotiations and 
 - **Dashboard** shows a connected device, its last observed codec and recent events. The waveform is decorative. CodecGuard does not read audio samples.
 - **Devices** lists paired headphones. Select one to change preferences. The tray and dashboard share the same selection.
 - **Activity** keeps the last 100 connection, negotiation and preference events in memory. Clear them at any time or exit to discard them.
-- **Settings** follows Windows appearance by default. Choose light or dark to override it. The override is stored in %LOCALAPPDATA%\CodecGuard\appearance.txt.
+- **Settings** controls automatic exit, sign-in startup, optional notifications, retry timing and appearance. The default theme follows Windows. The override is stored in %LOCALAPPDATA%\CodecGuard\appearance.txt.
 
 Close the window to release the dashboard and continue monitoring. Left-click the shield in the notification area to reopen it. Right-click for quick actions or **Exit**. Pass **--tray** to start without a window. The dashboard shares the tray process and uses no animation or polling timers.
+
+### Exit after successful recovery
+
+This option is **off by default**. With it enabled, a fresh preferred codec event from the same headset after a CodecGuard reconnect closes both processes. This stops monitoring for every headset until CodecGuard starts again. A connection that already used the preferred codec, a spontaneous switch before the retry, a timeout or a failed retry leaves monitoring active. With multiple paired devices, the first verified recovery can end the session.
+
+**Start silently at sign-in** controls the installed tray's per-user Windows Run entry. Turning off sign-in startup does not stop the current session. Notifications are optional and off by default. With automatic exit enabled, the application exits after verification without waiting for a success notification.
 
 ## Try two simulated headsets
 
@@ -30,6 +36,8 @@ Select **Demo 1**, choose **Prefer AAC**, then **Simulate SBC**. Check **Activit
 
 ## Choose a preference
 
+For live tracing use the [installed tray and helper](docs/tracing.md). A development copy can show devices and edit preferences without opening an elevated trace.
+
 ~~~powershell
 dotnet run --project src/CodecGuard.Tray -c Release
 ~~~
@@ -39,7 +47,7 @@ Open **Devices** in the dashboard or right-click the tray icon. CodecGuard lists
 Open a device and choose **Prefer AAC** or **Prefer SBC**. Changes apply to the next negotiation. Choose **Monitor only** to clear that device's preference. This is the default for new devices. Duplicate names get a short address suffix.
 
 - **Discovery** works independently of codec tracing. A headset already connected at startup appears immediately after enumeration. Until the app observes a negotiation, its codec is unknown.
-- **Codec monitoring** uses Windows event tracing (ETW). If the tray reports it unavailable, check tracing permissions. The app usually needs to run as administrator to start a trace. Discovery and preferences still work without tracing.
+- **Codec monitoring** uses Windows event tracing (ETW). Run the dashboard as a normal user. Only the on-demand helper runs elevated. If the helper is unavailable, discovery and preferences remain available and recovery pauses.
 - **Status** shows the last observed codec and the submenu gives the time and sample rate. Disconnecting or resuming from sleep clears the observation. Codes other than SBC and AAC remain unknown. Hands-free calls and LE Audio are outside this preview.
 - **Preview** shows what a retry would do. Choosing a preference alone never enables automatic recovery.
 
@@ -50,17 +58,26 @@ Open a device and choose **Prefer AAC** or **Prefer SBC**. Changes apply to the 
 3. Select **Automatic recovery** and confirm the warning. The tray offers the same option. Changing the preferred codec or choosing **Monitor only** clears consent. You can turn recovery off without losing the preference.
 4. On the next fresh fallback, check **Activity** for progress. Use **Cancel retry** on the dashboard or **Cancel current recovery** in the tray. Closing the dashboard keeps monitoring active.
 
-A fresh, successful live SBC or AAC negotiation starts a four-second grace period if the codec differs from your preference. Before disconnecting, CodecGuard checks that the device is still paired and connected and that exactly one active A2DP endpoint matches the address and Windows device container. Other drivers or topology formats may be unsupported. Ambiguity, a failed lookup, or an active microphone session blocks the attempt. The microphone check is a [snapshot of capture sessions](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-getsessionenumerator). It can miss calls, especially with no active microphone. Leave recovery disabled if uninterrupted playback matters.
+By default, a fresh, successful live SBC or AAC negotiation starts a four-second grace period if the codec differs from your preference. Before disconnecting, CodecGuard checks that the device is still paired and connected and that exactly one active A2DP endpoint matches the address and Windows device container. Other drivers or topology formats may be unsupported. Ambiguity, a failed lookup, or an active microphone session blocks the attempt. The microphone check is a [snapshot of capture sessions](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-getsessionenumerator). It can miss calls, especially with no active microphone. Leave recovery disabled if uninterrupted playback matters.
 
-CodecGuard waits five seconds before requesting a [Windows reconnect](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect) on the same filter. It waits up to 22 seconds for a fresh negotiation on that device. A confirmed fallback allows one more attempt. Failure or timeout starts a three-minute cooldown for that device. Only one recovery runs at a time. Unknown codecs do not trigger recovery. Canceling or exiting in the middle of a disconnect requests immediate restoration. If Windows rejects the request, reconnect manually in Bluetooth settings.
+By default, CodecGuard waits five seconds before requesting a [Windows reconnect](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect) on the same filter. It waits up to 22 seconds for a fresh negotiation on that device. A confirmed fallback allows one more attempt. Failure or timeout starts a three-minute cooldown for that device. Only one recovery runs at a time. Unknown codecs do not trigger recovery. Canceling or exiting in the middle of a disconnect requests immediate restoration. If Windows rejects the request, reconnect manually in Bluetooth settings.
 
-Demo, benchmarks and recording replay cannot issue Bluetooth control commands. The recovery engine has been tested with simulated requests and recorded events. Physical reconnects in this build still need validation.
+Demo, benchmarks and recording replay cannot issue Bluetooth control commands. The earlier single-process version recovered a Q20i from SBC to AAC on real hardware. A physical fallback through the new helper still needs validation.
 
 ### Local settings
 
+Global options are stored in %LOCALAPPDATA%\CodecGuard\settings.json. Recovery timing is shared across devices. A retry already in progress locks these settings until the attempt completes or is canceled.
+
+| Setting | Default | Choices |
+|---|---|---|
+| Maximum attempts | 2 | 1 or 2 |
+| Delay before disconnecting | 4 seconds | 2, 4 or 8 seconds |
+| Reconnect delay | 5 seconds | 3, 5 or 8 seconds |
+| Cooldown after failure | 3 minutes | 1, 3, 5 or 10 minutes |
+
 The app saves explicit choices under %LOCALAPPDATA%\CodecGuard\profiles.json using a hash of the Bluetooth address. A rename keeps the preference. A new Bluetooth address gets a separate profile. Unpairing removes the tray entry but retains the preference for future pairing. No audio, names, raw addresses or event history are saved by CodecGuard. Demo mode never reads or writes real profiles.
 
-If the settings file cannot be read, the tray starts in monitor-only mode with editing disabled. Exit, back up the file and move it aside to start fresh. The app sends no telemetry.
+If profiles.json cannot be read, the tray starts in monitor-only mode with profile editing disabled. Invalid global options use safe defaults. Exit, back up the file and move it aside to start fresh. The app sends no telemetry.
 
 ## Verify the build
 
@@ -94,7 +111,7 @@ Exit other CodecGuard instances, then run the Release benchmark on an interactiv
 dotnet run --project tests/CodecGuard.Tests -c Release -- --benchmark
 ~~~
 
-The benchmark starts the real tray context and discovery watchers. It prints whether live ETW tracing started. Each phase settles for four seconds, then measures process CPU over 20 seconds and samples memory at the end. Leave the dashboard idle when it opens. The last phase closes it and keeps the tray running. No forced garbage collection or working set trimming is performed.
+The benchmark starts the real tray context and discovery watchers. This test harness runs outside the installed directory, so it only measures discovery and optional replay. See the [installed comparison](docs/benchmark.md) for combined live process results. Each phase settles for four seconds, then measures process CPU over 20 seconds and samples memory at the end. Leave the dashboard idle when it opens. The last phase closes it and keeps the tray running. No forced garbage collection or working set trimming is performed.
 
 Memory results include the test harness. Private working set estimates resident pages exclusive to the process. Total working set includes shareable code and libraries. Private commit can include nonresident memory. CPU percentages use all logical processors. An interval with no measurable CPU time can still include very short bursts.
 

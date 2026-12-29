@@ -13,6 +13,15 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong,
     private Codec target;
     private int attempts;
 
+    public event Action<ulong>? Recovered;
+    public Preferences Settings { get; private set; } = new();
+
+    public void Configure(Preferences settings)
+    {
+        if (!settings.Valid || Pending) throw new InvalidOperationException("Cannot change retry settings now.");
+        Settings = settings;
+    }
+
     public ulong? Active { get; private set; }
     public bool Pending => Active.HasValue;
 
@@ -50,21 +59,22 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong,
                 bool verified = phase == Phase.Verifying;
                 if (phase == Phase.Disconnected) { Cancel("Preferred codec detected"); return; }
                 Finish(verified ? "Preferred codec verified after reconnect" : "Preferred codec detected · Retry canceled");
+                if (verified) Recovered?.Invoke(id);
             }
             return;
         }
         if (Pending && phase != Phase.Verifying) return;
         if (now < cooldown.GetValueOrDefault(id))
         {
-            report(id, "Recovery paused · Three-minute cooldown");
+            report(id, "Recovery paused · In cooldown");
             return;
         }
-        if (attempts >= 2) { Fail(now, "Fallback after two attempts"); return; }
+        if (attempts >= Settings.Attempts) { Fail(now, "Fallback after retry limit"); return; }
         Active = id;
         target = preferred;
         phase = Phase.Waiting;
-        due = now.AddSeconds(4);
-        report(id, $"Retry {attempts + 1} of 2 in four seconds");
+        due = now.AddSeconds(Settings.GraceSeconds);
+        report(id, $"Retry {attempts + 1} of {Settings.Attempts} in {Settings.GraceSeconds} seconds");
     }
 
     public void Tick(DateTimeOffset now)
@@ -90,8 +100,8 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong,
         requested = now;
         attempts++;
         phase = Phase.Disconnected;
-        due = now.AddSeconds(5);
-        report(id, $"Attempt {attempts} of 2 · Reconnecting in five seconds");
+        due = now.AddSeconds(Settings.ReconnectSeconds);
+        report(id, $"Attempt {attempts} of {Settings.Attempts} · Reconnecting in {Settings.ReconnectSeconds} seconds");
     }
 
     public void Offline(ulong address)
@@ -113,8 +123,8 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong,
 
     private void Fail(DateTimeOffset now, string reason)
     {
-        cooldown[Active!.Value] = now.AddMinutes(3);
-        Finish(reason + " · Paused for three minutes");
+        cooldown[Active!.Value] = now.AddMinutes(Settings.CooldownMinutes);
+        Finish(reason + $" · Paused for {Settings.CooldownMinutes} min");
     }
 
     private void Finish(string message)

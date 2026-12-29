@@ -28,6 +28,8 @@ internal static class RecoveryTests
         }
 
         var engine = Create();
+        int successes = 0;
+        engine.Recovered += _ => successes++;
         DateTimeOffset At(int second) => DateTimeOffset.UnixEpoch.AddSeconds(second);
         void Feed(int second, Codec actual = Codec.Sbc, ulong id = 1, Codec target = Codec.Aac, int delay = 0)
             => engine.Observe(new(id, actual, 48000, At(second)), target, At(second + delay));
@@ -52,7 +54,10 @@ internal static class RecoveryTests
         Tick(30);
         Feed(29, Codec.Aac, delay: 2);
         check(engine.Pending && reconnects == 1, "old confirmation cannot verify a new reconnect");
+        check(successes == 0, "ordinary, stale and unrelated connections never request auto-exit");
         Feed(33, Codec.Aac);
+        Feed(34, Codec.Aac);
+        check(successes == 1, "verified reconnect signals auto-exit exactly once");
         check(!engine.Pending && message.Contains("verified"), "fresh preferred codec verifies success");
 
         engine = Create();
@@ -120,6 +125,21 @@ internal static class RecoveryTests
         Tick(9);
         Tick(40);
         check(reconnects == 1 && !engine.Pending && message.Contains("failed"), "reconnect failure stops the cycle");
+
+        engine = Create();
+        engine.Recovered += _ => successes++;
+        engine.Configure(new Preferences(true, true, 1, 2, 3, 1));
+        Feed(0);
+        Tick(2);
+        Tick(5);
+        Feed(6);
+        check(drops == 1 && reconnects == 1 && !engine.Pending && successes == 1, "custom timing and one attempt, no exit on failure");
+        Feed(65);
+        check(!engine.Pending, "custom cooldown still active");
+        Feed(66);
+        check(engine.Pending, "custom cooldown expires");
+        Feed(67, Codec.Aac);
+        check(!engine.Pending && successes == 1, "improvement without a retry does not exit");
 
         const string filter = @"{2}.\\?\bthenum#{0000110b-0000-1000-8000-00805f9b34fb}_localmfg&0000#8&abc&0&001122334455_c00000000#test";
         check(WindowsAudio.Matches(filter, 0x001122334455) && !WindowsAudio.Matches(filter, 0x001122334456) &&

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDiagnostics>false</EnableDiagnostics>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/PipePeer.cs" Link="PipePeer.cs" />
+    <ProjectReference Include="../CodecGuard.Core/CodecGuard.Core.csproj" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.6" />
+    <InternalsVisibleTo Include="CodecGuard.Tests" />
+  </ItemGroup>
+</Project>

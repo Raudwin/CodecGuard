@@ -20,7 +20,7 @@ public readonly record struct Negotiation(
 // The passive preview never controls hardware. Live recovery uses RecoveryEngine.
 public sealed class RecoveryPolicy
 {
-    private static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(3);
+    public Preferences Settings { get; set; } = new();
     private static readonly TimeSpan RetryWindow = TimeSpan.FromSeconds(35);
     private DateTimeOffset? previous;
     private DateTimeOffset? blockedUntil;
@@ -54,9 +54,9 @@ public sealed class RecoveryPolicy
 
         if (now < blockedUntil)
             return Decision.Cooldown;
-        if (retries >= 2)
+        if (retries >= Settings.Attempts)
         {
-            blockedUntil = now + Cooldown;
+            blockedUntil = now.AddMinutes(Settings.CooldownMinutes);
             retries = 0;
             return Decision.LimitReached;
         }

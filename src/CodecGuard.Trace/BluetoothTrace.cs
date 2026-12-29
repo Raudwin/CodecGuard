@@ -2,7 +2,7 @@ using CodecGuard.Core;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Session;
 
-namespace CodecGuard.Tray;
+namespace CodecGuard.Trace;
 
 internal static class BluetoothTrace
 {

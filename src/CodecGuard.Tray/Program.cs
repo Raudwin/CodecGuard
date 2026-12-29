@@ -1,3 +1,4 @@
+using System.Security.Principal;
 namespace CodecGuard.Tray;
 
 internal static class Program
@@ -7,6 +8,14 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
         bool demo = args.Contains("--demo");
+        using var identity = WindowsIdentity.GetCurrent();
+        if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+        {
+            if (!args.Contains("--tray"))
+                MessageBox.Show("Open CodecGuard normally. Only its trace helper runs as administrator.", "CodecGuard");
+            Environment.ExitCode = 1;
+            return;
+        }
         using var single = new Mutex(true, demo ? @"Local\CodecGuardDemo" : @"Local\CodecGuard", out bool first);
         if (!first) return;
         try

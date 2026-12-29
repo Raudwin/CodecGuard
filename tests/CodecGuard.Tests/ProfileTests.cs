@@ -9,6 +9,13 @@ internal static class ProfileTests
         try
         {
             var path = Path.Combine(temp.FullName, "profiles.json");
+            var file = Path.Combine(temp.FullName, "settings.json");
+            check(!Preferences.Load(file).ExitOnRecovery, "continuous monitoring by default");
+            var settings = new Preferences(true, true, 1, 8, 3, 5);
+            settings.Save(file);
+            check(Preferences.Load(file) == settings, "settings resume after restart");
+            File.WriteAllText(file, """{"Attempts":999,"ExitOnRecovery":true}""");
+            check(Preferences.Load(file) == new Preferences(), "invalid preferences use safe defaults");
             var store = new ProfileStore(path);
             const ulong id = 0x000102030405;
             check(!File.Exists(path) && store.Get(id) == Codec.Unknown, "new device defaults to passive");

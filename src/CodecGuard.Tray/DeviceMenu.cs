@@ -24,6 +24,8 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     public event Action? PreferenceChanged;
     public event Action<Negotiation>? Observed;
 
+    public void SetPreviewSettings(Preferences settings) => policy.Settings = settings;
+
     public void Choose(Codec codec)
     {
         foreach (var choice in DropDownItems.OfType<ToolStripMenuItem>())
@@ -85,7 +87,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
         if (!automatic.Enabled || store == null) return;
         if (!RecoveryEnabled && MessageBox.Show(
             $"Allow CodecGuard to reconnect {DeviceName} when Windows selects a different codec?\n\n" +
-            "This can interrupt audio and switch playback to speakers. Two attempts maximum. " +
+            "This can interrupt audio and switch playback to speakers. Up to two attempts. " +
             "Microphone checks cannot detect every call. The preferred codec is not guaranteed. " +
             "This choice is saved for this device.",
             "Enable automatic recovery", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,

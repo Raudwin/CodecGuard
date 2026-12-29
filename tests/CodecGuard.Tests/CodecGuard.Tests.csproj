@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\CodecGuard.Core\CodecGuard.Core.csproj" />
     <ProjectReference Include="..\..\src\CodecGuard.Tray\CodecGuard.Tray.csproj" />
+    <ProjectReference Include="..\..\src\CodecGuard.Trace\CodecGuard.Trace.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

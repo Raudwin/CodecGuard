@@ -13,3 +13,4 @@ obj/
 TestResults/
 artifacts/
 profiles.json
+!src/CodecGuard.Trace/

@@ -1,5 +1,4 @@
 using CodecGuard.Core;
-using Microsoft.Diagnostics.Tracing.Session;
 using Microsoft.Win32;
 
 namespace CodecGuard.Tray;
@@ -12,7 +11,7 @@ internal sealed class MonitorContext : ApplicationContext
     private readonly Dictionary<ulong, DeviceMenu> devices = [];
     private readonly ToolStripMenuItem status;
     private readonly ToolStripMenuItem tracing = new("Codec monitoring paused") { Enabled = false };
-    private TraceEventSession? trace;
+    private TraceClient? trace;
     private readonly ProfileStore? profiles;
     private DeviceDiscovery? discovery;
     private readonly bool demo;
@@ -31,7 +30,7 @@ internal sealed class MonitorContext : ApplicationContext
         Recovering ? "Recovering" : "Auto recovery";
     public string ModeDetail => !HasAutomatic ? "No automatic retries" :
         LegacyActive ? "AAC Guard running" : !TraceAvailable ? "Tracing unavailable" :
-        !inventoryReady ? "Waiting for devices" : "Up to two retries";
+        !inventoryReady ? "Waiting for devices" : Settings.Attempts == 1 ? "One retry" : "Up to two retries";
     private int generation;
     private volatile bool closing;
     private readonly List<ActivityEntry> activity = [];
@@ -39,6 +38,10 @@ internal sealed class MonitorContext : ApplicationContext
     public bool Demo => demo;
     public string InventoryStatus => status.Text ?? "";
     public bool CanSave => profiles?.CanSave ?? true;
+    private static readonly string SettingsPath = Path.Combine(Environment.GetFolderPath(
+        Environment.SpecialFolder.LocalApplicationData), "CodecGuard", "settings.json");
+    public Preferences Settings { get; private set; }
+    public bool StartupEnabled { get; private set; }
     public bool TraceAvailable { get; private set; }
     public IReadOnlyList<ActivityEntry> Activity => activity;
     public Appearance Appearance { get; private set; }
@@ -83,8 +86,12 @@ internal sealed class MonitorContext : ApplicationContext
     public MonitorContext(bool demo, bool allowRecovery = false)
     {
         this.demo = demo;
+        Settings = demo ? new() : Preferences.Load(SettingsPath);
+        StartupEnabled = !demo && Login.Installed && Login.Enabled;
         this.allowRecovery = allowRecovery && !demo;
         recovery = new RecoveryEngine(Disconnect, OnRecoveryStatus);
+        recovery.Configure(Settings);
+        recovery.Recovered += OnRecovered;
         retryTimer.Tick += (_, _) =>
         {
             retryTimer.Stop();
@@ -132,21 +139,63 @@ internal sealed class MonitorContext : ApplicationContext
 
     internal IReadOnlyDictionary<ulong, DeviceMenu> Devices => devices;
 
-    public void StartTrace()
+    public void UpdateSettings(Preferences next)
     {
+        if (Recovering) return;
         try
         {
-            trace = BluetoothTrace.Start(sample => Post(() => LiveSample(sample)),
-                message => Post(() => TraceUnavailable(message)));
-            TraceAvailable = true;
+            if (!demo) next.Save(SettingsPath);
+            recovery.Configure(next);
+            foreach (var device in devices.Values) device.SetPreviewSettings(next);
+            Settings = next;
             SyncRecovery();
-            tracing.Text = "Codec monitoring active";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Enumeration and settings are useful without ETW permissions.
-            TraceUnavailable(ex.Message);
+            MessageBox.Show(ex.Message, "Could not save settings");
         }
+    }
+
+    public void ToggleStartup()
+    {
+        if (demo || !Login.Installed) return;
+        try
+        {
+            Login.Set(!StartupEnabled);
+            StartupEnabled = Login.Enabled;
+            dashboard?.RequestUpdate();
+        }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "Could not change startup"); }
+    }
+
+    private void OnRecovered(ulong address)
+    {
+        if (!allowRecovery || demo) return;
+        if (Settings.Notify && !Settings.ExitOnRecovery)
+            tray.ShowBalloonTip(3000, "CodecGuard", "Preferred codec verified after reconnect.", ToolTipIcon.Info);
+        if (Settings.ExitOnRecovery) Post(() =>
+        {
+            if (!Recovering && Settings.ExitOnRecovery) ExitThread();
+        });
+    }
+
+    public void StartTrace()
+    {
+        if (demo || !Login.Installed)
+        {
+            TraceUnavailable("Use the installed tray and helper to monitor live events.");
+            return;
+        }
+        tracing.Text = "Connecting to trace helper";
+        trace = new TraceClient();
+        trace.Start(() => Post(() =>
+        {
+            TraceAvailable = true;
+            tracing.Text = "Codec monitoring active";
+            tracing.ToolTipText = "";
+            tray.Text = InventoryStatus;
+            SyncRecovery();
+        }), sample => Post(() => LiveSample(sample)), message => Post(() => TraceUnavailable(message)));
     }
 
     private void TraceUnavailable(string message)
@@ -154,7 +203,7 @@ internal sealed class MonitorContext : ApplicationContext
         TraceAvailable = false;
         StopRecovery("Codec monitoring stopped");
         dashboard?.RequestUpdate();
-        tracing.Text = "Codec monitoring unavailable · Check ETW permissions";
+        tracing.Text = "Codec monitoring unavailable · Check trace helper";
         tracing.ToolTipText = message;
         tray.Text = "CodecGuard · Codec tracing unavailable";
     }
@@ -205,6 +254,8 @@ internal sealed class MonitorContext : ApplicationContext
         if (!devices.TryGetValue(address, out var item)) return;
         item.Report(message);
         Log(item, message);
+        if (Settings.Notify && recovery.Pending && message.StartsWith("Retry ", StringComparison.Ordinal))
+            tray.ShowBalloonTip(3000, "CodecGuard", message, ToolTipIcon.Info);
     }
 
     public void StopRecovery(string reason)
@@ -304,6 +355,7 @@ internal sealed class MonitorContext : ApplicationContext
     {
         if (devices.TryGetValue(address, out var item)) return item;
         item = new DeviceMenu(demo ? $"Demo {address}" : Fallback(address), address, profiles);
+        item.SetPreviewSettings(Settings);
         item.PreferenceChanged += () =>
         {
             if (recovery.Active == address) StopRecovery("Recovery canceled by preference change");

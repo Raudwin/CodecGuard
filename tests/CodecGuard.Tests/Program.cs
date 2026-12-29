@@ -1,3 +1,4 @@
+using CodecGuard.Trace;
 using CodecGuard.Core;
 using CodecGuard.Tray;
 using Microsoft.Diagnostics.Tracing;
@@ -19,6 +20,14 @@ void Check(bool condition, string name)
     passed++;
 }
 
+var protocolEvent = new Negotiation(1, Codec.Aac, 48000, DateTimeOffset.Now);
+var bytes = TraceProtocol.Encode(protocolEvent);
+Check(TraceProtocol.Decode(bytes) == protocolEvent, "event pipe round trip");
+foreach (var bad in new[] { bytes[..^1], new byte[24], TraceProtocol.Encode(protocolEvent with { Codec = (Codec)99 }) })
+{
+    try { TraceProtocol.Decode(bad); throw new Exception("accepted invalid packet"); }
+    catch (InvalidDataException) { Check(true, "invalid helper record rejected"); }
+}
 RecoveryTests.Run(Check);
 var start = DateTimeOffset.UnixEpoch;
 var a = new RecoveryPolicy();

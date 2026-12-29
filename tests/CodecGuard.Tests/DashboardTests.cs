@@ -43,6 +43,8 @@ internal static class DashboardTests
         Click("Clear history");
         check(demo.Activity.Count == 0, "clear session activity");
         Click("Settings");
+        Click("Exit after successful recovery, off");
+        check(demo.Settings.ExitOnRecovery, "exit-after-recovery switch changes the session option");
         Click("Dark");
         form.ApplyTheme();
         Application.DoEvents();
