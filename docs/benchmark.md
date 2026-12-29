@@ -30,3 +30,22 @@ The original single-process build and split build were measured on the same lapt
 Running two processes cost about **3.3 MiB extra private resident memory** in this sample. Summing total working sets can count shared pages twice. CPU time comes from the delta of the raw process performance counter and was below measurement resolution in both runs. These are idle samples of different process ages. They do not measure launch, a codec change, long-term use, or battery runtime.
 
 The original build was started by its installed task. The updated tray was launched with its sign-in arguments and started the helper on demand. Terminating the tray for a lifecycle check also stopped the helper with exit code zero. Relaunching the tray started a new helper without opening a window. An actual Windows sign-out was not part of this test.
+
+## Microphone buffer comparison
+
+Two matched 60-second trials compared the saved pre-buffer Release binaries (7255f68) with the installed buffer build (7e3e4ea). Both ran side by side in separate test processes, reversing the launch order in trial 2. Each used real discovery, two paired devices and one connected headset with automatic recovery enabled. The current build's capture watcher was ready at both ends of each trial. The tests hid the tray icons and did not connect to the trace helper or send Bluetooth commands. Only the installed app continued live tracing.
+
+After six seconds of startup, Windows raw process counters were sampled seven times at ten-second intervals per trial. Each memory value is a sample mean for the tray harness, excluding the helper. CPU time is the change in processor time across the trial.
+
+| Trial | Tray version | Private working set | Private commit | CPU time |
+|---|---|---:|---:|---:|
+| 1 | Previous | 11.80 MiB | 17.33 MiB | 0 ms |
+| 1 | With buffer | 12.26 MiB | 17.90 MiB | 0 ms |
+| 2 | Previous | 10.43 MiB | 16.09 MiB | 0 ms |
+| 2 | With buffer | 10.53 MiB | 16.10 MiB | 31.25 ms |
+
+Across both trials the average differences were **+0.27 MiB private working set** and **+0.29 MiB private commit**. The second trial included bursts of activity. Over a 53-second subinterval, threads present at both snapshots accumulated 482 context switches in the new tray harness, 3 in the old one and 490 in the live tray. A 33-second subinterval of trial 1 showed one switch per harness. Context switches do not measure hardware wakeups. The source of those bursts was not isolated.
+
+### Installed app during the comparison
+
+The existing tray and trace helper ran throughout, with the dashboard closed. Together they consumed 46.875 ms of processor time over 247.1 seconds, about **0.0012%** of total CPU capacity on 16 logical processors. Combined private commit averaged 30.69 MiB in the initial 61.5-second sample. Combined resident private memory averaged only 1.66 MiB in that sample after several hours of uptime. Residency depends on Windows memory management and process history, so this figure cannot establish a saving against the earlier 17.36 MiB result. The paired trials above give a better indication of the cost of the new feature. These tests do not establish energy use or battery runtime.
