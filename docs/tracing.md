@@ -14,6 +14,12 @@ After an interruption, check **Activity** for the restoration event. The codec s
 
 In a Windows 11 live test, stopping only the CodecGuard A2DP trace session three times caused the helper to exit each time. The same tray process restored monitoring with a new helper and an active Bluetooth provider after approximately 3.5, 6.4 and 15.5 seconds, including startup and verification time. The Q20i stayed connected. This test did not require a new Bluetooth negotiation.
 
+### Modern Standby test
+
+Windows recorded 36 seconds in S0 Modern Standby on the test laptop. The tray and helper kept their process IDs across wake. The Q20i remained listed as connected, with no new codec negotiation on wake. Power-cycling the headphones after wake produced a fresh SBC event at 44.1 kHz. CodecGuard verified AAC at 48 kHz on the first retry, 12 seconds after observing SBC, without a manual refresh or app restart.
+
+This checks post-wake discovery, tracing and recovery. Hibernation and sleep during an active retry remain untested on hardware.
+
 ## Deployment layout
 
 For a fresh deployment build both projects in an ordinary shell from a trusted checkout. Use the .NET 10 SDK and the Windows x64 Desktop Runtime.
