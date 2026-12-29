@@ -11,6 +11,21 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     private bool? connected;
     private Negotiation? latest;
     private Negotiation? pending;
+    public string DeviceName => label;
+    public bool? Connected => connected;
+    public Negotiation? Latest => latest;
+    public Codec Preferred => policy.Preferred;
+    public string Verdict => verdict.Text ?? "";
+    public event Action? PreferenceChanged;
+    public event Action<Negotiation>? Observed;
+
+    public void Choose(Codec codec)
+    {
+        foreach (var choice in DropDownItems.OfType<ToolStripMenuItem>())
+            if (choice.Tag is Codec value && value == codec && choice.Enabled)
+                choice.PerformClick();
+    }
+
     public bool Discovered => connected.HasValue;
 
     public DeviceMenu(string label, ulong address = 0, ProfileStore? profiles = null)
@@ -45,6 +60,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
                 foreach (var option in DropDownItems.OfType<ToolStripMenuItem>())
                     if (option.Tag is Codec value) option.Checked = value == mode;
                 verdict.Text = "Waiting for next negotiation";
+                PreferenceChanged?.Invoke();
             };
             DropDownItems.Add(choice);
         }
@@ -96,5 +112,6 @@ internal sealed class DeviceMenu : ToolStripMenuItem
             Decision.Cooldown => "Cooldown · Preview only",
             _ => "Observed only"
         };
+        Observed?.Invoke(sample);
     }
 }

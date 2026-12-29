@@ -18,10 +18,56 @@ internal sealed class MonitorContext : ApplicationContext
     private readonly bool demo;
     private int generation;
     private volatile bool closing;
+    private readonly List<ActivityEntry> activity = [];
+    private Dashboard? dashboard;
+    public bool Demo => demo;
+    public string InventoryStatus => status.Text ?? "";
+    public bool CanSave => profiles?.CanSave ?? true;
+    public bool TraceAvailable { get; private set; }
+    public IReadOnlyList<ActivityEntry> Activity => activity;
+    public Appearance Appearance { get; private set; }
+
+    internal Dashboard OpenDashboard()
+    {
+        if (dashboard is null || dashboard.IsDisposed)
+        {
+            dashboard = new Dashboard(this);
+            dashboard.FormClosed += (_, _) => dashboard = null;
+            dashboard.Show();
+        }
+        else
+        {
+            if (dashboard.WindowState == FormWindowState.Minimized)
+                dashboard.WindowState = FormWindowState.Normal;
+            dashboard.Activate();
+        }
+        return dashboard;
+    }
+
+    public void SetAppearance(Appearance value)
+    {
+        if (!demo && !AppearanceStore.Save(value)) return;
+        Appearance = value;
+        dashboard?.ApplyTheme();
+    }
+
+    public void ClearActivity()
+    {
+        activity.Clear();
+        dashboard?.RequestUpdate();
+    }
+
+    private void Log(DeviceMenu device, string message)
+    {
+        activity.Insert(0, new(DateTimeOffset.Now, device.DeviceName, message));
+        if (activity.Count > 100) activity.RemoveAt(100);
+        dashboard?.RequestUpdate();
+    }
 
     public MonitorContext(bool demo)
     {
         this.demo = demo;
+        Appearance = demo ? Appearance.System : AppearanceStore.Load();
         status = new(demo ? "CodecGuard · Simulation" : "CodecGuard · Finding headphones…") { Enabled = false };
         menu.Items.Add(status);
         if (!demo) menu.Items.Add(tracing);
@@ -29,13 +75,17 @@ internal sealed class MonitorContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
-        tray.Icon = SystemIcons.Information;
+        menu.Items.Insert(0, new ToolStripMenuItem("Open CodecGuard", null, (_, _) => OpenDashboard()));
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenDashboard(); };
+        tray.Icon = AppMark.Icon;
         tray.Text = status.Text!;
         tray.ContextMenuStrip = menu;
         if (demo)
         {
-            AddSample(new(1, Codec.Sbc, 44100, DateTimeOffset.Now));
+            GetDevice(1).UpdateDevice("Demo 1", true);
+            GetDevice(2).UpdateDevice("Demo 2", true);
             AddSample(new(2, Codec.Aac, 48000, DateTimeOffset.Now));
+            AddSample(new(1, Codec.Sbc, 44100, DateTimeOffset.Now));
         }
         else
         {
@@ -60,6 +110,7 @@ internal sealed class MonitorContext : ApplicationContext
         {
             trace = BluetoothTrace.Start(sample => Post(() => AddSample(sample)),
                 message => Post(() => TraceUnavailable(message)));
+            TraceAvailable = true;
             tracing.Text = "Codec monitoring active";
         }
         catch (Exception ex)
@@ -71,9 +122,11 @@ internal sealed class MonitorContext : ApplicationContext
 
     private void TraceUnavailable(string message)
     {
+        TraceAvailable = false;
+        dashboard?.RequestUpdate();
         tracing.Text = "Codec monitoring unavailable · Check ETW permissions";
         tracing.ToolTipText = message;
-        tray.Icon = SystemIcons.Warning;
+        tray.Text = "CodecGuard · Codec tracing unavailable";
     }
 
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
@@ -81,7 +134,7 @@ internal sealed class MonitorContext : ApplicationContext
         if (e.Mode == PowerModes.Resume) Post(() => RefreshDevices(reset: true));
     }
 
-    private void RefreshDevices(bool reset = false)
+    public void RefreshDevices(bool reset = false)
     {
         int current = ++generation;
         discovery?.Dispose();
@@ -105,7 +158,11 @@ internal sealed class MonitorContext : ApplicationContext
         }
     }
 
-    private void SetStatus(string text) => tray.Text = status.Text = "CodecGuard · " + text;
+    private void SetStatus(string text)
+    {
+        tray.Text = status.Text = "CodecGuard · " + text;
+        dashboard?.RequestUpdate();
+    }
 
     internal void ApplyInventory(Headphones[] list)
     {
@@ -125,7 +182,11 @@ internal sealed class MonitorContext : ApplicationContext
         {
             string label = string.IsNullOrWhiteSpace(d.Name) ? Fallback(d.Address) :
                 duplicates.Contains(d.Name) ? $"{d.Name} · …{d.Address & 0xFFFF:X4}" : d.Name;
-            GetDevice(d.Address).UpdateDevice(label, d.Connected);
+            var item = GetDevice(d.Address);
+            bool? previous = item.Connected;
+            item.UpdateDevice(label, d.Connected);
+            if (previous.HasValue && previous != d.Connected)
+                Log(item, d.Connected ? "Connected" : "Disconnected");
         }
         SetStatus(list.Length == 0 ? "No paired audio devices found" :
             $"{list.Count(d => d.Connected)} connected · {list.Length} paired");
@@ -144,6 +205,10 @@ internal sealed class MonitorContext : ApplicationContext
     {
         if (devices.TryGetValue(address, out var item)) return item;
         item = new DeviceMenu(demo ? $"Demo {address}" : Fallback(address), address, profiles);
+        item.PreferenceChanged += () => Log(item, item.Preferred == Codec.Unknown
+            ? "Monitor only" : $"Preference changed to {item.Preferred.ToString().ToUpperInvariant()}");
+        item.Observed += sample => Log(item,
+            $"{sample.Codec.ToString().ToUpperInvariant()} · {sample.SampleRate / 1000d:0.#} kHz · {item.Verdict}");
         devices.Add(address, item);
         menu.Items.Insert(menu.Items.Count - (demo ? 1 : 2), item);
         if (demo)
@@ -156,7 +221,7 @@ internal sealed class MonitorContext : ApplicationContext
         return item;
     }
 
-    private void AddSample(Negotiation sample) => GetDevice(sample.Device).Record(sample);
+    internal void AddSample(Negotiation sample) => GetDevice(sample.Device).Record(sample);
 
     protected override void Dispose(bool disposing)
     {
@@ -164,6 +229,7 @@ internal sealed class MonitorContext : ApplicationContext
         {
             closing = true;
             if (!demo) SystemEvents.PowerModeChanged -= PowerChanged;
+            dashboard?.Close();
             tray.Visible = false;
             discovery?.Dispose();
             trace?.Dispose();
@@ -174,3 +240,5 @@ internal sealed class MonitorContext : ApplicationContext
         base.Dispose(disposing);
     }
 }
+
+internal sealed record ActivityEntry(DateTimeOffset Time, string Device, string Message);

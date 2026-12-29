@@ -25,6 +25,7 @@ internal sealed class DeviceDiscovery : IDisposable
     private readonly object gate = new();
     private readonly Action<Headphones[]> publish;
     private readonly Action failed;
+    private Headphones[]? previous;
     private int completed;
     private bool disposed;
 
@@ -71,14 +72,18 @@ internal sealed class DeviceDiscovery : IDisposable
             var addresses = nodes.Values.Where(d => d.Kind == DeviceInformationKind.Device)
                 .Select(d => Parse(d.Properties.GetValueOrDefault(ServiceAddress))).ToHashSet();
             addresses.Remove(0);
-            publish(nodes.Values
+            var snapshot = nodes.Values
                 .Where(d => d.Kind == DeviceInformationKind.AssociationEndpoint &&
                     d.Properties.GetValueOrDefault(Paired) is true)
                 .Select(d => new Headphones(Parse(d.Properties.GetValueOrDefault(Address)),
                     d.Name, d.Properties.GetValueOrDefault(Connected) is true))
                 .Where(d => addresses.Contains(d.Address))
                 .OrderByDescending(d => d.Connected).ThenBy(d => d.Name)
-                .DistinctBy(d => d.Address).ToArray());
+                .DistinctBy(d => d.Address).ToArray();
+            // The watcher also reports properties that are not shown in the UI.
+            if (previous != null && previous.SequenceEqual(snapshot)) return;
+            previous = snapshot;
+            publish(snapshot);
         }
     }
 

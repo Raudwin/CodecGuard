@@ -13,6 +13,7 @@ internal static class Program
         {
             using var app = new MonitorContext(demo);
             if (!demo) app.StartTrace();
+            if (!args.Contains("--tray")) app.OpenDashboard();
             Application.Run(app);
         }
         catch (Exception ex)

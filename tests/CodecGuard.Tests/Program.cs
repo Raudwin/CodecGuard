@@ -2,6 +2,15 @@ using CodecGuard.Core;
 using CodecGuard.Tray;
 using Microsoft.Diagnostics.Tracing;
 
+if (args.Contains("--benchmark"))
+{
+    var benchmark = new Thread(() => ResourceBenchmark.Run(args.Where(arg => arg != "--benchmark")));
+    benchmark.SetApartmentState(ApartmentState.STA);
+    benchmark.Start();
+    benchmark.Join();
+    return;
+}
+
 int passed = 0;
 void Check(bool condition, string name)
 {
@@ -62,6 +71,7 @@ var ui = new Thread(() =>
     try
     {
         ProfileTests.Run(Check);
+        DashboardTests.Run(Check);
         if (args.Contains("--discover"))
         {
             using var live = new MonitorContext(demo: false);
