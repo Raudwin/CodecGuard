@@ -34,6 +34,10 @@ With the buffer enabled, a Discord mic test showed the recent-use flag clearing 
 
 ## Deployment layout
 
+The [Inno Setup installer](../installer/README.md) configures the layout below. Use Installed apps for removal if you used Setup.
+
+### Manual deployment
+
 For a fresh deployment build both projects in an ordinary shell from a trusted checkout. Use the .NET 10 SDK and the Windows x64 Desktop Runtime.
 
 ~~~powershell

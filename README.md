@@ -2,7 +2,19 @@
 
 A Windows 11 tray utility that watches Bluetooth Classic audio negotiations and can retry a connection when Windows selects a fallback codec.
 
-**Automatic recovery is experimental and off by default.** Each device needs explicit opt-in. Reconnecting interrupts audio and may send playback to speakers. Windows chooses the codec and a retry cannot guarantee a change. The app needs no Bluetooth driver changes. Live tracing uses a separately installed helper.
+**Automatic recovery is experimental and off by default.** Each device needs explicit opt-in. Reconnecting interrupts audio and may send playback to speakers. Windows chooses the codec and a retry cannot guarantee a change. The app needs no Bluetooth driver changes. Setup installs the live tracing helper alongside the tray.
+
+## Install on Windows 11 x64
+
+Use a Windows administrator account with UAC enabled. Run the installer normally and approve the prompt using the same account. Setup checks for the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and offers to open the download page if it is missing.
+
+1. For an update, choose **Exit** from the CodecGuard tray menu. Closing the dashboard keeps the monitor running.
+2. Run **CodecGuard-<version>-win-x64.exe**. Choose whether to start silently at sign-in. Setup installs the tray, Start menu shortcut and on-demand trace task.
+3. Open CodecGuard from the finish page or Start menu. Check tracing in **Settings**, then select a device and choose your preference.
+
+Updates preserve profiles and use the current startup setting by default. To uninstall, exit the tray and use **Settings → Apps → Installed apps → CodecGuard**. Choose **No** when asked to remove preferences if you want to keep them.
+
+See the [installer guide](installer/README.md) to build the unsigned beta from source or run the isolated installation tests.
 
 ## Dashboard
 
