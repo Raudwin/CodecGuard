@@ -1,5 +1,6 @@
 using CodecGuard.Core;
 using Microsoft.Win32;
+using System.Runtime.InteropServices;
 
 namespace CodecGuard.Tray;
 
@@ -46,20 +47,30 @@ internal sealed class MonitorContext : ApplicationContext
     public IReadOnlyList<ActivityEntry> Activity => activity;
     public Appearance Appearance { get; private set; }
 
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr window, int command);
+
+    internal void RequestDashboard() => Post(() => OpenDashboard());
+
     internal Dashboard OpenDashboard()
     {
         if (dashboard is null || dashboard.IsDisposed)
         {
             dashboard = new Dashboard(this);
             dashboard.FormClosed += (_, _) => dashboard = null;
-            dashboard.Show();
         }
-        else
-        {
-            if (dashboard.WindowState == FormWindowState.Minimized)
-                dashboard.WindowState = FormWindowState.Normal;
-            dashboard.Activate();
-        }
+        if (!dashboard.Visible) dashboard.Show();
+        if (dashboard.WindowState == FormWindowState.Minimized)
+            dashboard.WindowState = FormWindowState.Normal;
+
+        // A launcher can supply SW_HIDE for the first ShowWindow call even when
+        // WinForms considers the form visible. Check the actual window as well.
+        const int SW_SHOW = 5;
+        if (!IsWindowVisible(dashboard.Handle)) ShowWindow(dashboard.Handle, SW_SHOW);
+        dashboard.Activate();
         return dashboard;
     }
 
@@ -115,6 +126,7 @@ internal sealed class MonitorContext : ApplicationContext
         tray.Icon = AppMark.Icon;
         tray.Text = status.Text!;
         tray.ContextMenuStrip = menu;
+        _ = dispatcher.Handle;
         if (demo)
         {
             GetDevice(1).UpdateDevice("Demo 1", true);
@@ -124,7 +136,6 @@ internal sealed class MonitorContext : ApplicationContext
         }
         else
         {
-            _ = dispatcher.Handle;
             profiles = new ProfileStore(Path.Combine(Environment.GetFolderPath(
                 Environment.SpecialFolder.LocalApplicationData), "CodecGuard", "profiles.json"));
             if (!profiles.CanSave)

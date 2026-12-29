@@ -15,7 +15,7 @@ A Windows 11 tray utility that watches Bluetooth Classic audio negotiations and 
 - **Activity** keeps the last 100 connection, negotiation and preference events in memory. Clear them at any time or exit to discard them.
 - **Settings** controls automatic exit, sign-in startup, optional notifications, retry timing and appearance. The default theme follows Windows. The override is stored in %LOCALAPPDATA%\CodecGuard\appearance.txt.
 
-Close the window to release the dashboard and continue monitoring. Left-click the shield in the notification area to reopen it. Right-click for quick actions or **Exit**. Pass **--tray** to start without a window. The dashboard shares the tray process and uses no animation or polling timers.
+Close the window to release the dashboard and continue monitoring. Left-click the shield in the notification area or launch CodecGuard again to reopen it. Right-click for quick actions or **Exit**. Pass **--tray** for a silent launch, including when CodecGuard is already running. The dashboard shares the tray process and uses no animation or polling timers.
 
 ### Exit after successful recovery
 
