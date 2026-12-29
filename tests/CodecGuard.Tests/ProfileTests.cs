@@ -1,0 +1,62 @@
+using CodecGuard.Core;
+using CodecGuard.Tray;
+
+internal static class ProfileTests
+{
+    internal static void Run(Action<bool, string> check)
+    {
+        var temp = Directory.CreateTempSubdirectory("CodecGuardTests-");
+        try
+        {
+            var path = Path.Combine(temp.FullName, "profiles.json");
+            var store = new ProfileStore(path);
+            const ulong id = 0x000102030405;
+            check(!File.Exists(path) && store.Get(id) == Codec.Unknown, "new device defaults to passive");
+            using var original = new DeviceMenu("Studio", id, store);
+            original.UpdateDevice("Studio", false);
+            Choice(original, Codec.Aac).PerformClick();
+            store.Save(2, Codec.Sbc);
+            check(!File.ReadAllText(path).Contains("000102030405"), "no raw address stored");
+            var restarted = new ProfileStore(path);
+            using var renamed = new DeviceMenu("Travel", id, restarted);
+            check(Choice(renamed, Codec.Aac).Checked && restarted.Get(2) == Codec.Sbc,
+                "distinct preferences survive restart and rename");
+            renamed.UpdateDevice("Travel", true);
+            var now = DateTimeOffset.Now.AddSeconds(-4);
+            var sample = new Negotiation(id, Codec.Aac, 48000, now);
+            renamed.Record(sample);
+            renamed.UpdateDevice("Headset & mic", true);
+            check(renamed.Text == "Headset && mic · Connected · AAC", "rename preserves live negotiation");
+            renamed.UpdateDevice("Travel", false);
+            check(renamed.Text == "Travel · Offline" && Choice(renamed, Codec.Aac).Checked,
+                "disconnect clears codec but keeps preference");
+            renamed.UpdateDevice("Travel", true);
+            check(renamed.Text == "Travel · Connected", "reconnect waits for fresh codec");
+            renamed.UpdateDevice("Travel", false);
+            renamed.Record(sample with { At = now.AddSeconds(1), Codec = Codec.Sbc });
+            renamed.UpdateDevice("Travel", true);
+            check(renamed.Text!.EndsWith("SBC") && renamed.DropDownItems[0].Text!.StartsWith("Would retry"),
+                "early negotiation uses restored preference");
+            Choice(renamed, Codec.Unknown).PerformClick();
+            var reset = new ProfileStore(path);
+            check(reset.Get(id) == Codec.Unknown && reset.Get(2) == Codec.Sbc, "monitor only resets one profile");
+            File.WriteAllText(path, "{broken");
+            var broken = new ProfileStore(path);
+            try { broken.Save(2, Codec.Aac); }
+            catch (IOException) { }
+            check(!broken.CanSave && broken.Get(2) == Codec.Unknown && File.ReadAllText(path) == "{broken",
+                "corrupt file is preserved");
+            using var demo = new MonitorContext(demo: true);
+            demo.ApplyInventory([new(1, "Twin", true), new(2, "Twin", false)]);
+            check(demo.Devices[1].Text!.Contains("…0001") && demo.Devices[2].Text!.Contains("…0002"),
+                "identical device names disambiguated");
+            demo.ApplyInventory([new(2, "Twin", true)]);
+            check(demo.Devices.Count == 1 && demo.Devices[2].Text == "Twin · Connected",
+                "unpaired device disappears and remaining label refreshes");
+        }
+        finally { temp.Delete(true); }
+    }
+
+    private static ToolStripMenuItem Choice(DeviceMenu item, Codec mode) =>
+        item.DropDownItems.OfType<ToolStripMenuItem>().Single(o => o.Tag is Codec value && value == mode);
+}

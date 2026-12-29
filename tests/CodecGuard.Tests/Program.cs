@@ -41,7 +41,11 @@ b.SetPreference(Codec.Sbc);
 Check(Feed(b, Codec.Aac, 241) == Decision.WouldRetry, "opposite preference");
 Check(Feed(b, Codec.Sbc, 242) == Decision.Preferred, "SBC preference");
 
-foreach (var path in args)
+Check(DeviceDiscovery.Parse("00:11:22:33:44:55") == 0x001122334455 &&
+      DeviceDiscovery.Parse("001122334455") == 0x001122334455, "match paired and audio sink addresses");
+Check(DeviceDiscovery.Parse("invalid") == 0 && DeviceDiscovery.Parse(null) == 0, "missing or invalid addresses");
+
+foreach (var path in args.Where(arg => arg != "--discover"))
 {
     using var source = new ETWTraceEventSource(path);
     var counts = new Dictionary<Codec, int>();
@@ -57,6 +61,22 @@ var ui = new Thread(() =>
 {
     try
     {
+        ProfileTests.Run(Check);
+        if (args.Contains("--discover"))
+        {
+            using var live = new MonitorContext(demo: false);
+            using var wait = new System.Windows.Forms.Timer { Interval = 100 };
+            var deadline = Environment.TickCount64 + 15000;
+            wait.Tick += (_, _) =>
+            {
+                if (live.Devices.Count > 0 || Environment.TickCount64 >= deadline) live.ExitThread();
+            };
+            wait.Start();
+            System.Windows.Forms.Application.Run(live);
+            foreach (var device in live.Devices.Values) Console.WriteLine(device.Text);
+            Check(live.Devices.Count > 0 && live.Devices.Values.All(d => d.Discovered),
+                "live paired audio devices reached the tray");
+        }
         using var first = new DeviceMenu("Demo A");
         using var second = new DeviceMenu("Demo B");
         var preferAac = first.DropDownItems.OfType<System.Windows.Forms.ToolStripMenuItem>()

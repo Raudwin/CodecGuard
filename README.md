@@ -15,20 +15,26 @@ dotnet run --project src/CodecGuard.Tray -c Release -- --demo
 
 Right-click the information icon in the notification area. Open **Demo 1**, choose **Prefer AAC**, then choose **Simulate SBC**. Reopen Demo 1 to see the retry preview. Simulate AAC to see a successful negotiation. Demo 2 keeps its own preference. Select **Exit** to stop.
 
-## Observe real connections
-
-Run the following command from a shell with permission to start Windows event tracing sessions. Most installations require administrator approval.
+## Choose a preference
 
 ~~~powershell
 dotnet run --project src/CodecGuard.Tray -c Release
 ~~~
 
-Start the app before the next Bluetooth connection. The tray shows the **last successful negotiation** for each observed address, including time and sample rate. A headset connected before startup may be absent until it negotiates again. A listed headset may have since disconnected.
+Right-click the tray icon. CodecGuard lists paired Bluetooth Classic audio sinks by their Windows names, even when offline. Windows supplies connection and name updates. Use **Refresh devices** to restart discovery if needed. The connection label describes the Bluetooth link. It does not indicate which device is playing audio.
 
-- New devices start in **Monitor only**. Changes apply to the next negotiation and last until exit.
-- The app distinguishes SBC and AAC. Other codec IDs remain unknown. Hands-free calls and LE Audio are outside this preview.
-- Devices have a session number and the last four address digits. The app keeps state in memory and does not record audio or send telemetry.
-- A preview counts up to two hypothetical retries followed by a three-minute cooldown. A preferred codec resets the simulation. No retries actually run.
+Open a device and choose **Prefer AAC** or **Prefer SBC**. Changes apply to the next negotiation. Choose **Monitor only** to clear that device's preference. This is the default for new devices. Duplicate names get a short address suffix.
+
+- **Discovery** works independently of codec tracing. A headset already connected at startup appears immediately after enumeration. Until the app observes a negotiation, its codec is unknown.
+- **Codec monitoring** uses Windows event tracing (ETW). If the tray reports it unavailable, check tracing permissions. The app usually needs to run as administrator to start a trace. Discovery and preferences still work without tracing.
+- **Status** shows the last observed codec and the submenu gives the time and sample rate. Disconnecting or resuming from sleep clears the observation. Codes other than SBC and AAC remain unknown. Hands-free calls and LE Audio are outside this preview.
+- **Preview** counts up to two hypothetical retries followed by a three-minute cooldown. A preferred codec resets the simulation. No retries actually run.
+
+### Local settings
+
+The app saves explicit choices under %LOCALAPPDATA%\CodecGuard\profiles.json using a hash of the Bluetooth address. A rename keeps the preference. A new Bluetooth address gets a separate profile. Unpairing removes the tray entry but retains the preference for future pairing. No audio, names, raw addresses or event history are saved by CodecGuard. Demo mode never reads or writes real profiles.
+
+If the settings file cannot be read, the tray starts in monitor-only mode with editing disabled. Exit, back up the file and move it aside to start fresh. The app sends no telemetry.
 
 ## Verify the build
 
@@ -37,6 +43,12 @@ dotnet run --project tests/CodecGuard.Tests -c Release
 ~~~
 
 This console test runner checks event decoding, per-device preferences, retry limits, stale events, and the tray on an interactive Windows desktop. It briefly creates and closes a demo tray icon. A failed check exits with an error.
+
+Append --discover after the argument separator for a live tray discovery check. It requires a paired Classic audio sink, prints friendly names locally and leaves connections alone.
+
+~~~powershell
+dotnet run --project tests/CodecGuard.Tests -c Release -- --discover
+~~~
 
 To test a local Windows Bluetooth ETL recording containing at least one successful A2DP negotiation, append the file path after the argument separator.
 
@@ -48,11 +60,11 @@ The replay uses the same event parser as live monitoring. It prints aggregate co
 
 ## Development priorities
 
-1. Validate live monitoring with a real SBC/AAC headset and handle disconnects, resume and stale state.
-2. Resolve friendly names and Windows audio endpoints reliably. Persist user preferences locally.
+1. Validate physical reconnects, resume and live codec changes on more Windows Bluetooth adapters.
+2. Map each Bluetooth address to its exact Windows playback endpoint before enabling any connection controls.
 3. Add opt-in recovery only after validating identity, call detection, connection state and retry cancellation. Verify each attempt with a fresh negotiation.
 4. Collect anonymized compatibility results before enabling additional codec families.
 
-The initial validation hardware is one soundcore Q20i. Multiple-device tests are simulated.
+The initial validation hardware is one soundcore Q20i. Simultaneous playback devices are tested in simulation.
 
 [Windows Bluetooth Classic audio](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-classic-audio) · [ETW session permissions](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-starttracea)

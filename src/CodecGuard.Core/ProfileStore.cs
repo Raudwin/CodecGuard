@@ -1,0 +1,77 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace CodecGuard.Core;
+
+/// <summary>Single-writer store. Only explicit preferences leave memory.</summary>
+public sealed class ProfileStore
+{
+    private readonly string path;
+    private Dictionary<string, string> entries;
+    private readonly bool readOnly;
+
+    public ProfileStore(string path)
+    {
+        this.path = Path.GetFullPath(path);
+        try
+        {
+            entries = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(this.path))
+                ?? throw new JsonException();
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            entries = [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            entries = [];
+            readOnly = true;
+        }
+    }
+
+    public bool CanSave => !readOnly;
+
+    // Avoid writing raw hardware addresses to the profile file.
+    private static string Key(ulong address)
+    {
+        if (address is 0 or > 0xFFFFFFFFFFFF) throw new ArgumentOutOfRangeException(nameof(address));
+        var bytes = Encoding.ASCII.GetBytes(address.ToString("X12", CultureInfo.InvariantCulture));
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+
+    public Codec Get(ulong address) => entries.GetValueOrDefault(Key(address)) switch
+    {
+        "AAC" => Codec.Aac,
+        "SBC" => Codec.Sbc,
+        _ => Codec.Unknown
+    };
+
+    public void Save(ulong address, Codec preference)
+    {
+        if (readOnly) throw new IOException("Profiles could not be loaded. Original file preserved.");
+        var key = Key(address);
+        var next = new Dictionary<string, string>(entries);
+        if (preference == Codec.Unknown) next.Remove(key);
+        else next[key] = preference switch
+        {
+            Codec.Aac => "AAC",
+            Codec.Sbc => "SBC",
+            _ => throw new ArgumentOutOfRangeException(nameof(preference))
+        };
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(next));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+        entries = next;
+    }
+}
