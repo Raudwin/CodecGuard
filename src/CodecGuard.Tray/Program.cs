@@ -11,7 +11,7 @@ internal static class Program
         if (!first) return;
         try
         {
-            using var app = new MonitorContext(demo);
+            using var app = new MonitorContext(demo, allowRecovery: !demo);
             if (!demo) app.StartTrace();
             if (!args.Contains("--tray")) app.OpenDashboard();
             Application.Run(app);

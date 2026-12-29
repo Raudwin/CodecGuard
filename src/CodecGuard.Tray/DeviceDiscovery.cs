@@ -4,7 +4,7 @@ using Windows.Devices.Enumeration;
 
 namespace CodecGuard.Tray;
 
-internal sealed record Headphones(ulong Address, string Name, bool Connected);
+internal sealed record Headphones(ulong Address, string Name, bool Connected, Guid Container = default);
 
 /// <summary>Join paired Classic Bluetooth endpoints with local Audio Sink services.
 /// Windows sends partial updates and the two inventories can arrive in either order.</summary>
@@ -14,13 +14,14 @@ internal sealed class DeviceDiscovery : IDisposable
     private const string Connected = "System.Devices.Aep.IsConnected";
     private const string Paired = "System.Devices.Aep.IsPaired";
     // DEVPKEY_Bluetooth_DeviceAddress on the PnP service node.
+    private const string Container = "System.Devices.ContainerId";
     private const string ServiceAddress = "{2BD67D8B-8BEB-48D5-87E0-6CDA3428040A} 1";
     private const string SinkSelector = @"System.Devices.DeviceInstanceId:~<""BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}""";
     private readonly DeviceWatcher endpoints = DeviceInformation.CreateWatcher(
         BluetoothDevice.GetDeviceSelectorFromPairingState(true), [Address, Connected, Paired],
         DeviceInformationKind.AssociationEndpoint);
     private readonly DeviceWatcher sinks = DeviceInformation.CreateWatcher(
-        SinkSelector, [ServiceAddress], DeviceInformationKind.Device);
+        SinkSelector, [ServiceAddress, Container], DeviceInformationKind.Device);
     private readonly Dictionary<string, DeviceInformation> nodes = [];
     private readonly object gate = new();
     private readonly Action<Headphones[]> publish;
@@ -70,14 +71,17 @@ internal sealed class DeviceDiscovery : IDisposable
             apply();
             if (completed < 2) return;
             var addresses = nodes.Values.Where(d => d.Kind == DeviceInformationKind.Device)
-                .Select(d => Parse(d.Properties.GetValueOrDefault(ServiceAddress))).ToHashSet();
+                                .GroupBy(d => Parse(d.Properties.GetValueOrDefault(ServiceAddress)))
+                .ToDictionary(g => g.Key, g => g.Count() == 1 &&
+                    g.First().Properties.GetValueOrDefault(Container) is Guid id ? id : Guid.Empty);
             addresses.Remove(0);
             var snapshot = nodes.Values
                 .Where(d => d.Kind == DeviceInformationKind.AssociationEndpoint &&
                     d.Properties.GetValueOrDefault(Paired) is true)
                 .Select(d => new Headphones(Parse(d.Properties.GetValueOrDefault(Address)),
                     d.Name, d.Properties.GetValueOrDefault(Connected) is true))
-                .Where(d => addresses.Contains(d.Address))
+                .Where(d => addresses.ContainsKey(d.Address))
+                .Select(d => d with { Container = addresses[d.Address] })
                 .OrderByDescending(d => d.Connected).ThenBy(d => d.Name)
                 .DistinctBy(d => d.Address).ToArray();
             // The watcher also reports properties that are not shown in the UI.

@@ -5,6 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="BluetoothAudioSwitch.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.6" />
   </ItemGroup>
 

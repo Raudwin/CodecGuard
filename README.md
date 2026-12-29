@@ -1,8 +1,8 @@
 # CodecGuard
 
-A Windows 11 tray utility that watches Bluetooth Classic audio negotiations. Choose a preference for each observed device and see whether a fallback would trigger a retry.
+A Windows 11 tray utility that watches Bluetooth Classic audio negotiations and can retry a connection when Windows selects a fallback codec.
 
-**Development preview.** This build never disconnects headphones, changes drivers, or installs a startup task. Windows chooses the codec. The preview evaluates what to do when Windows chooses a different one.
+**Automatic recovery is experimental and off by default.** Each device needs explicit opt-in. Reconnecting interrupts audio and may send playback to speakers. Windows chooses the codec and a retry cannot guarantee a change. CodecGuard installs no driver or startup task.
 
 ## Dashboard
 
@@ -41,7 +41,20 @@ Open a device and choose **Prefer AAC** or **Prefer SBC**. Changes apply to the 
 - **Discovery** works independently of codec tracing. A headset already connected at startup appears immediately after enumeration. Until the app observes a negotiation, its codec is unknown.
 - **Codec monitoring** uses Windows event tracing (ETW). If the tray reports it unavailable, check tracing permissions. The app usually needs to run as administrator to start a trace. Discovery and preferences still work without tracing.
 - **Status** shows the last observed codec and the submenu gives the time and sample rate. Disconnecting or resuming from sleep clears the observation. Codes other than SBC and AAC remain unknown. Hands-free calls and LE Audio are outside this preview.
-- **Preview** counts up to two hypothetical retries followed by a three-minute cooldown. A preferred codec resets the simulation. No retries actually run.
+- **Preview** shows what a retry would do. Choosing a preference alone never enables automatic recovery.
+
+### Automatic recovery
+
+1. Start the regular app with live codec monitoring available. Check **Settings** for tracing status. If the older Q20iGuard process is running, CodecGuard pauses recovery to avoid competing reconnects.
+2. Open **Devices**, choose the headphones and select **Prefer AAC** or **Prefer SBC**. Only select a target supported by both devices.
+3. Select **Automatic recovery** and confirm the warning. The tray offers the same option. Changing the preferred codec or choosing **Monitor only** clears consent. You can turn recovery off without losing the preference.
+4. On the next fresh fallback, check **Activity** for progress. Use **Cancel retry** on the dashboard or **Cancel current recovery** in the tray. Closing the dashboard keeps monitoring active.
+
+A fresh, successful live SBC or AAC negotiation starts a four-second grace period if the codec differs from your preference. Before disconnecting, CodecGuard checks that the device is still paired and connected and that exactly one active A2DP endpoint matches the address and Windows device container. Other drivers or topology formats may be unsupported. Ambiguity, a failed lookup, or an active microphone session blocks the attempt. The microphone check is a [snapshot of capture sessions](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-getsessionenumerator). It can miss calls, especially with no active microphone. Leave recovery disabled if uninterrupted playback matters.
+
+CodecGuard waits five seconds before requesting a [Windows reconnect](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect) on the same filter. It waits up to 22 seconds for a fresh negotiation on that device. A confirmed fallback allows one more attempt. Failure or timeout starts a three-minute cooldown for that device. Only one recovery runs at a time. Unknown codecs do not trigger recovery. Canceling or exiting in the middle of a disconnect requests immediate restoration. If Windows rejects the request, reconnect manually in Bluetooth settings.
+
+Demo, benchmarks and recording replay cannot issue Bluetooth control commands. The recovery engine has been tested with simulated requests and recorded events. Physical reconnects in this build still need validation.
 
 ### Local settings
 
@@ -62,6 +75,8 @@ Append --discover after the argument separator for a live tray discovery check. 
 ~~~powershell
 dotnet run --project tests/CodecGuard.Tests -c Release -- --discover
 ~~~
+
+Append --probe to check active A2DP endpoint matching, control availability and microphone activity without requesting a disconnect. This requires at least one connected compatible device. If replay inputs contain SBC and AAC for the same device, the test runner also exercises recovery using a simulated radio and synthetic timing.
 
 To test a local Windows Bluetooth ETL recording containing at least one successful A2DP negotiation, append the file path after the argument separator.
 
@@ -88,10 +103,12 @@ Optional ETL paths after **--benchmark** preload recorded negotiations when live
 ## Development priorities
 
 1. Validate physical reconnects, resume and live codec changes on more Windows Bluetooth adapters.
-2. Map each Bluetooth address to its exact Windows playback endpoint before enabling any connection controls.
-3. Add opt-in recovery only after validating identity, call detection, connection state and retry cancellation. Verify each attempt with a fresh negotiation.
+2. Verify active calls and cancellation during reconnects on additional devices.
+3. Verify recovery after a failed Windows reconnect request.
 4. Collect anonymized compatibility results before enabling additional codec families.
 
 The initial validation hardware is one soundcore Q20i. Simultaneous playback devices are tested in simulation.
+
+Core Audio interop adapts [bluetooth-audio-switch](https://github.com/chrispoulter/bluetooth-audio-switch) under its [MIT license](src/CodecGuard.Tray/BluetoothAudioSwitch.LICENSE.txt).
 
 [Windows Bluetooth Classic audio](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-classic-audio) · [ETW session permissions](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-starttracea)

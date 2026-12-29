@@ -17,7 +17,7 @@ public readonly record struct Negotiation(
     }
 }
 
-// One instance per device. This first version only previews recovery decisions.
+// The passive preview never controls hardware. Live recovery uses RecoveryEngine.
 public sealed class RecoveryPolicy
 {
     private static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(3);

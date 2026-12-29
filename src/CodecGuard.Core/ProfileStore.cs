@@ -48,7 +48,12 @@ public sealed class ProfileStore
         _ => Codec.Unknown
     };
 
-    public void Save(ulong address, Codec preference)
+    // Existing AAC/SBC entries are always preview-only. Opt-in is scoped to the
+    // selected codec and removed when switching preferences or choosing monitor.
+    public bool RecoveryEnabled(ulong address) =>
+        Get(address) != Codec.Unknown && entries.GetValueOrDefault(Key(address) + ".recover") == entries[Key(address)];
+
+    public void Save(ulong address, Codec preference, bool recover = false)
     {
         if (readOnly) throw new IOException("Profiles could not be loaded. Original file preserved.");
         var key = Key(address);
@@ -60,6 +65,10 @@ public sealed class ProfileStore
             Codec.Sbc => "SBC",
             _ => throw new ArgumentOutOfRangeException(nameof(preference))
         };
+
+        string flag = key + ".recover";
+        if (recover && preference != Codec.Unknown) next[flag] = next[key];
+        else next.Remove(flag);
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

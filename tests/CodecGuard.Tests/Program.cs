@@ -19,6 +19,7 @@ void Check(bool condition, string name)
     passed++;
 }
 
+RecoveryTests.Run(Check);
 var start = DateTimeOffset.UnixEpoch;
 var a = new RecoveryPolicy();
 var b = new RecoveryPolicy();
@@ -54,16 +55,54 @@ Check(DeviceDiscovery.Parse("00:11:22:33:44:55") == 0x001122334455 &&
       DeviceDiscovery.Parse("001122334455") == 0x001122334455, "match paired and audio sink addresses");
 Check(DeviceDiscovery.Parse("invalid") == 0 && DeviceDiscovery.Parse(null) == 0, "missing or invalid addresses");
 
-foreach (var path in args.Where(arg => arg != "--discover"))
+var recordings = new Dictionary<(ulong, Codec), Negotiation>();
+foreach (var path in args.Where(arg => arg is not ("--discover" or "--probe")))
 {
     using var source = new ETWTraceEventSource(path);
     var counts = new Dictionary<Codec, int>();
-    BluetoothTrace.Subscribe(source, e => counts[e.Codec] = counts.GetValueOrDefault(e.Codec) + 1);
+    BluetoothTrace.Subscribe(source, e =>
+    {
+        counts[e.Codec] = counts.GetValueOrDefault(e.Codec) + 1;
+        recordings.TryAdd((e.Device, e.Codec), e);
+    });
     source.Process();
     Console.WriteLine("Replay totals · " + string.Join(", ", counts.Select(k => $"{k.Key} {k.Value}")));
     Check(counts.Count > 0, "observed successful negotiation in trace");
 }
 
+
+// Exercise the real event decoder with synthetic timing and a fake radio.
+foreach (var sbc in recordings.Values.Where(e => e.Codec == Codec.Sbc))
+{
+    if (!recordings.TryGetValue((sbc.Device, Codec.Aac), out var aac)) continue;
+    int restores = 0;
+    string result = "";
+    var engine = new RecoveryEngine(id =>
+    {
+        if (id != sbc.Device) throw new InvalidOperationException();
+        return () => restores++;
+    }, (_, message) => result = message);
+    engine.Observe(sbc, Codec.Aac, sbc.At);
+    engine.Tick(sbc.At.AddSeconds(4));
+    engine.Tick(sbc.At.AddSeconds(9));
+    var confirmed = sbc.At.AddSeconds(11);
+    engine.Observe(aac with { At = confirmed }, Codec.Aac, confirmed);
+    Check(restores == 1 && !engine.Pending && result.Contains("verified"),
+        "recorded SBC and AAC identify the same device and verify simulated recovery");
+}
+
+if (args.Contains("--probe"))
+{
+    var ready = new TaskCompletionSource<Headphones[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+    using var watcher = new DeviceDiscovery(list => ready.TrySetResult(list), () => ready.TrySetResult([]));
+    watcher.Start();
+    var inventory = ready.Task.WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+    var audio = new WindowsAudio();
+    var connected = inventory.Where(d => d.Connected).ToList();
+    foreach (var device in connected) audio.Probe(device.Address, device.Container);
+    Check(connected.Count > 0, "read-only A2DP endpoint and control lookup succeeded");
+    Console.WriteLine($"Active microphone session: {audio.CaptureActive()}, legacy guard running: {WindowsAudio.LegacyRunning()}");
+}
 
 Exception? failure = null;
 var ui = new Thread(() =>

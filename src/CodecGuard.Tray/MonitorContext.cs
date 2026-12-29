@@ -16,6 +16,22 @@ internal sealed class MonitorContext : ApplicationContext
     private readonly ProfileStore? profiles;
     private DeviceDiscovery? discovery;
     private readonly bool demo;
+    private readonly RecoveryEngine recovery;
+    private readonly bool allowRecovery;
+    private readonly System.Windows.Forms.Timer retryTimer = new() { Interval = 250 };
+    private IReadOnlyDictionary<ulong, Headphones> inventory = new Dictionary<ulong, Headphones>();
+    private bool inventoryReady;
+    private readonly ToolStripMenuItem recoveryStatus = new() { Enabled = false };
+    private readonly ToolStripMenuItem cancelRetry = new("Cancel current recovery") { Visible = false };
+    public bool LegacyActive { get; private set; }
+    public bool HasAutomatic => devices.Values.Any(d => d.RecoveryEnabled);
+    public bool Recovering => recovery.Pending;
+    public string Mode => Demo ? "Simulation" : !HasAutomatic ? "Preview mode" :
+        !TraceAvailable || LegacyActive || !inventoryReady || !allowRecovery ? "Recovery paused" :
+        Recovering ? "Recovering" : "Auto recovery";
+    public string ModeDetail => !HasAutomatic ? "No automatic retries" :
+        LegacyActive ? "AAC Guard running" : !TraceAvailable ? "Tracing unavailable" :
+        !inventoryReady ? "Waiting for devices" : "Up to two retries";
     private int generation;
     private volatile bool closing;
     private readonly List<ActivityEntry> activity = [];
@@ -64,14 +80,26 @@ internal sealed class MonitorContext : ApplicationContext
         dashboard?.RequestUpdate();
     }
 
-    public MonitorContext(bool demo)
+    public MonitorContext(bool demo, bool allowRecovery = false)
     {
         this.demo = demo;
+        this.allowRecovery = allowRecovery && !demo;
+        recovery = new RecoveryEngine(Disconnect, OnRecoveryStatus);
+        retryTimer.Tick += (_, _) =>
+        {
+            retryTimer.Stop();
+            recovery.Tick(DateTimeOffset.Now);
+            if (recovery.Pending) retryTimer.Start();
+            else SyncRecovery();
+        };
         Appearance = demo ? Appearance.System : AppearanceStore.Load();
         status = new(demo ? "CodecGuard · Simulation" : "CodecGuard · Finding headphones…") { Enabled = false };
         menu.Items.Add(status);
         if (!demo) menu.Items.Add(tracing);
-        menu.Items.Add("Preview only · Audio stays connected").Enabled = false;
+        recoveryStatus.Text = Mode;
+        menu.Items.Add(recoveryStatus);
+        cancelRetry.Click += (_, _) => StopRecovery("Recovery canceled");
+        menu.Items.Add(cancelRetry);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
@@ -108,9 +136,10 @@ internal sealed class MonitorContext : ApplicationContext
     {
         try
         {
-            trace = BluetoothTrace.Start(sample => Post(() => AddSample(sample)),
+            trace = BluetoothTrace.Start(sample => Post(() => LiveSample(sample)),
                 message => Post(() => TraceUnavailable(message)));
             TraceAvailable = true;
+            SyncRecovery();
             tracing.Text = "Codec monitoring active";
         }
         catch (Exception ex)
@@ -123,26 +152,88 @@ internal sealed class MonitorContext : ApplicationContext
     private void TraceUnavailable(string message)
     {
         TraceAvailable = false;
+        StopRecovery("Codec monitoring stopped");
         dashboard?.RequestUpdate();
         tracing.Text = "Codec monitoring unavailable · Check ETW permissions";
         tracing.ToolTipText = message;
         tray.Text = "CodecGuard · Codec tracing unavailable";
     }
 
+    private void LiveSample(Negotiation sample)
+    {
+        AddSample(sample);
+        if (!allowRecovery || !TraceAvailable) return;
+        var item = devices[sample.Device];
+        if (!item.RecoveryEnabled) return;
+        UpdateLegacy();
+        if (LegacyActive)
+        {
+            StopRecovery("AAC Guard is running");
+            OnRecoveryStatus(sample.Device, "Recovery paused while AAC Guard is running");
+            return;
+        }
+        recovery.Observe(sample, item.Preferred, DateTimeOffset.Now);
+        SyncRecovery();
+    }
+
+    private void UpdateLegacy()
+    {
+        if (!allowRecovery) return;
+        try { LegacyActive = WindowsAudio.LegacyRunning(); }
+        catch { LegacyActive = true; }
+    }
+
+    private Action Disconnect(ulong address)
+    {
+        if (!allowRecovery || !TraceAvailable || !inventoryReady ||
+            !inventory.TryGetValue(address, out var d) || !d.Connected ||
+            !devices.TryGetValue(address, out var item) || !item.RecoveryEnabled)
+            throw new InvalidOperationException("Device or monitoring unavailable.");
+        return new WindowsAudio().Disconnect(address, d.Container);
+    }
+
+    private void SyncRecovery()
+    {
+        retryTimer.Enabled = recovery.Pending;
+        cancelRetry.Visible = recovery.Pending;
+        recoveryStatus.Text = Mode + " · " + ModeDetail;
+        dashboard?.RequestUpdate();
+    }
+
+    private void OnRecoveryStatus(ulong address, string message)
+    {
+        if (!devices.TryGetValue(address, out var item)) return;
+        item.Report(message);
+        Log(item, message);
+    }
+
+    public void StopRecovery(string reason)
+    {
+        recovery.Cancel(reason);
+        SyncRecovery();
+    }
+
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {
+        if (e.Mode == PowerModes.Suspend) Post(() => StopRecovery("Computer suspending"));
         if (e.Mode == PowerModes.Resume) Post(() => RefreshDevices(reset: true));
     }
 
     public void RefreshDevices(bool reset = false)
     {
         int current = ++generation;
+        inventoryReady = false;
+        if (reset) StopRecovery("Resumed from sleep");
+        UpdateLegacy();
         discovery?.Dispose();
         if (reset) foreach (var item in devices.Values) item.ClearSession();
         SetStatus("Finding headphones…");
         void Failed()
         {
-            if (generation == current) SetStatus("Discovery stopped · Refresh devices");
+            if (generation != current) return;
+            inventoryReady = false;
+            StopRecovery("Device discovery stopped");
+            SetStatus("Discovery stopped · Refresh devices");
         }
         try
         {
@@ -166,6 +257,13 @@ internal sealed class MonitorContext : ApplicationContext
 
     internal void ApplyInventory(Headphones[] list)
     {
+        inventory = list.ToDictionary(d => d.Address);
+        inventoryReady = true;
+        if (recovery.Active is ulong active)
+        {
+            if (!inventory.TryGetValue(active, out var current)) StopRecovery("Device removed");
+            else if (!current.Connected) recovery.Offline(active);
+        }
         var paired = list.Select(d => d.Address).ToHashSet();
         foreach (var address in devices.Keys.Where(id => !paired.Contains(id) && devices[id].Discovered).ToArray())
         {
@@ -188,6 +286,7 @@ internal sealed class MonitorContext : ApplicationContext
             if (previous.HasValue && previous != d.Connected)
                 Log(item, d.Connected ? "Connected" : "Disconnected");
         }
+        SyncRecovery();
         SetStatus(list.Length == 0 ? "No paired audio devices found" :
             $"{list.Count(d => d.Connected)} connected · {list.Length} paired");
     }
@@ -205,8 +304,14 @@ internal sealed class MonitorContext : ApplicationContext
     {
         if (devices.TryGetValue(address, out var item)) return item;
         item = new DeviceMenu(demo ? $"Demo {address}" : Fallback(address), address, profiles);
-        item.PreferenceChanged += () => Log(item, item.Preferred == Codec.Unknown
-            ? "Monitor only" : $"Preference changed to {item.Preferred.ToString().ToUpperInvariant()}");
+        item.PreferenceChanged += () =>
+        {
+            if (recovery.Active == address) StopRecovery("Recovery canceled by preference change");
+            UpdateLegacy();
+            SyncRecovery();
+            Log(item, item.Preferred == Codec.Unknown ? "Monitor only" :
+                $"Prefer {item.Preferred.ToString().ToUpperInvariant()} · Recovery {(item.RecoveryEnabled ? "on" : "off")}");
+        };
         item.Observed += sample => Log(item,
             $"{sample.Codec.ToString().ToUpperInvariant()} · {sample.SampleRate / 1000d:0.#} kHz · {item.Verdict}");
         devices.Add(address, item);
@@ -228,6 +333,8 @@ internal sealed class MonitorContext : ApplicationContext
         if (disposing && !closing)
         {
             closing = true;
+            recovery.Cancel("Exiting");
+            retryTimer.Dispose();
             if (!demo) SystemEvents.PowerModeChanged -= PowerChanged;
             dashboard?.Close();
             tray.Visible = false;

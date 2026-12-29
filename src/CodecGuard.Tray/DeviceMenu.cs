@@ -7,6 +7,11 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     private readonly RecoveryPolicy policy = new();
     private readonly ToolStripItem verdict;
     private readonly ToolStripItem details;
+    private readonly ProfileStore? store;
+    private readonly ToolStripMenuItem automatic = new("Automatic recovery");
+    public ulong Address { get; }
+    public bool RecoveryEnabled => automatic.Checked;
+    public void Report(string message) => verdict.Text = message;
     private string label;
     private bool? connected;
     private Negotiation? latest;
@@ -31,6 +36,8 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     public DeviceMenu(string label, ulong address = 0, ProfileStore? profiles = null)
     {
         this.label = label;
+        Address = address;
+        store = profiles;
         verdict = DropDownItems.Add("Waiting for data");
         verdict.Enabled = false;
         details = DropDownItems.Add("No negotiation observed");
@@ -57,6 +64,8 @@ internal sealed class DeviceMenu : ToolStripMenuItem
                     return;
                 }
                 policy.SetPreference(mode);
+                automatic.Checked = false;
+                automatic.Enabled = mode != Codec.Unknown && store is { CanSave: true };
                 foreach (var option in DropDownItems.OfType<ToolStripMenuItem>())
                     if (option.Tag is Codec value) option.Checked = value == mode;
                 verdict.Text = "Waiting for next negotiation";
@@ -64,7 +73,32 @@ internal sealed class DeviceMenu : ToolStripMenuItem
             };
             DropDownItems.Add(choice);
         }
+        automatic.Checked = store?.RecoveryEnabled(address) == true;
+        automatic.Enabled = Preferred != Codec.Unknown && store is { CanSave: true };
+        automatic.Click += (_, _) => ToggleRecovery();
+        if (store != null) DropDownItems.Add(automatic);
         Render();
+    }
+
+    public void ToggleRecovery()
+    {
+        if (!automatic.Enabled || store == null) return;
+        if (!RecoveryEnabled && MessageBox.Show(
+            $"Allow CodecGuard to reconnect {DeviceName} when Windows selects a different codec?\n\n" +
+            "This can interrupt audio and switch playback to speakers. Two attempts maximum. " +
+            "Microphone checks cannot detect every call. The preferred codec is not guaranteed. " +
+            "This choice is saved for this device.",
+            "Enable automatic recovery", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        try { store.Save(Address, Preferred, !RecoveryEnabled); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(ex.Message, "Could not save recovery setting", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        automatic.Checked = !automatic.Checked;
+        verdict.Text = "Waiting for next negotiation";
+        PreferenceChanged?.Invoke();
     }
 
     public void UpdateDevice(string name, bool online)
@@ -104,7 +138,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
         if (connected == false) { pending = sample; return; }
         latest = sample;
         Render();
-        verdict.Text = policy.Observe(sample, DateTimeOffset.Now) switch
+        verdict.Text = RecoveryEnabled ? "Observed" : policy.Observe(sample, DateTimeOffset.Now) switch
         {
             Decision.Preferred => "Preferred codec observed",
             Decision.WouldRetry => "Would retry · Preview only",

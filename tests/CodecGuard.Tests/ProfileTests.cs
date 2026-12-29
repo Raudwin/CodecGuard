@@ -40,6 +40,16 @@ internal static class ProfileTests
             Choice(renamed, Codec.Unknown).PerformClick();
             var reset = new ProfileStore(path);
             check(reset.Get(id) == Codec.Unknown && reset.Get(2) == Codec.Sbc, "monitor only resets one profile");
+            check(!reset.RecoveryEnabled(2), "existing preferences never enable automatic recovery");
+            reset.Save(id, Codec.Aac, recover: true);
+            var restored = new ProfileStore(path);
+            using var auto = new DeviceMenu("Studio", id, restored);
+            check(auto.RecoveryEnabled && !restored.RecoveryEnabled(2), "explicit opt-in is saved per device");
+            auto.Choose(Codec.Sbc);
+            check(!auto.RecoveryEnabled && !new ProfileStore(path).RecoveryEnabled(id), "changing target revokes opt-in");
+            reset.Save(id, Codec.Aac, recover: true);
+            reset.Save(id, Codec.Unknown);
+            check(!new ProfileStore(path).RecoveryEnabled(id), "monitor only revokes opt-in");
             File.WriteAllText(path, "{broken");
             var broken = new ProfileStore(path);
             try { broken.Save(2, Codec.Aac); }

@@ -93,12 +93,12 @@ internal sealed class Dashboard : Form
                 c.Text(target.ToString(), 48, 0, c.W - 52, c.H, 14, c.P.Ink, active);
             }, () => Navigate(target));
         }
-        var mode = Add(rail, app.Demo ? "Simulation" : "Preview mode", 12,
+        var mode = Add(rail, app.Mode, 12,
             (int)(rail.Height * 96d / DeviceDpi) - 70, RailWidth - 24, 52, c =>
             {
                 c.Symbol("\uE946", 2, 0, 32, 15, c.P.Muted);
-                c.Text(app.Demo ? "Simulation" : "Preview mode", 37, 0, c.W - 38, 32, 13, c.P.Muted, true);
-                c.Text("No automatic retries", 10, 28, c.W - 12, 21, 12, c.P.Muted);
+                c.Text(app.Mode, 37, 0, c.W - 38, 32, 13, c.P.Muted, true);
+                c.Text(app.ModeDetail, 10, 28, c.W - 12, 21, 12, c.P.Muted);
             });
         mode.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
         rail.ResumeLayout();
@@ -185,6 +185,7 @@ internal sealed class Dashboard : Form
 
     private void RenderPage()
     {
+        rail.Invalidate(true);
         if (selected?.IsDisposed == true) selected = null;
         int offset = resetScroll ? 0 : -body.AutoScrollPosition.Y;
         var focus = resetScroll ? null : body.Controls.Cast<Control>().FirstOrDefault(c => c.Focused)?.AccessibleName;
@@ -211,12 +212,14 @@ internal sealed class Dashboard : Form
 
     private void Overview()
     {
-        if (app.Demo) Header("Dashboard");
+        if (app.Recovering) Header("Dashboard", "Cancel retry", () => app.StopRecovery("Recovery canceled"));
+        else if (app.Demo) Header("Dashboard");
         else Header("Dashboard", "Refresh", () => app.RefreshDevices());
         var main = Ordered.FirstOrDefault(d => d.Connected != false);
         Hero(main);
         if (!app.Demo && !app.TraceAvailable)
             Note("Codec tracing unavailable. Check ETW permissions or run as administrator.", true);
+        else if (app.LegacyActive && app.HasAutomatic) Note("Recovery paused while AAC Guard is running.", true);
         else if (!app.Demo && app.InventoryStatus.Contains("stopped")) Note(app.InventoryStatus, true);
         else if (main is { Latest: null }) Note("The codec appears after the next Bluetooth audio negotiation.");
         Section("Audio devices");
@@ -271,7 +274,7 @@ internal sealed class Dashboard : Form
     {
         var state = d.Connected switch { true => "Connected", false => "Offline", _ => "Observed" };
         if (d.Latest is { } n) state += $"   ·   {n.Codec.ToString().ToUpperInvariant()}   ·   {n.SampleRate / 1000d:0.#} kHz";
-        string pref = Preference(d.Preferred);
+        string pref = d.RecoveryEnabled ? $"Auto · {d.Preferred.ToString().ToUpperInvariant()}" : Preference(d.Preferred);
         Row($"{d.DeviceName}, {state}, {pref}", 76, c =>
         {
             c.Card();
@@ -312,7 +315,16 @@ internal sealed class Dashboard : Form
         foreach (var codec in Enum.GetValues<Codec>())
             Option(Preference(codec), codec == device.Preferred, () => device.Choose(codec), app.CanSave);
         if (!app.CanSave) Note("Profiles could not be loaded. Editing is disabled to protect the saved file.", true);
-        else Note(app.Demo ? "Simulation only. Your real preferences stay unchanged." : "Saved on this PC. Preferences preview retries without disconnecting audio.");
+        else if (app.Demo) Note("Simulation only. Your real preferences stay unchanged.");
+        else
+        {
+            Option("Automatic recovery", device.RecoveryEnabled, device.ToggleRecovery, device.Preferred != Codec.Unknown);
+            if (device.Preferred == Codec.Unknown) Note("Choose a codec to enable automatic recovery.");
+            else if (!device.RecoveryEnabled) Note("Preview only. Enable recovery to retry on the next fallback.");
+            else if (!app.TraceAvailable) Note("Recovery paused. Live tracing needs ETW permissions.", true);
+            else if (app.LegacyActive) Note("Recovery paused while AAC Guard is running.", true);
+            else Note("Up to two reconnects. Audio can briefly switch to speakers.");
+        }
         if (app.Demo)
         {
             Section("Simulate negotiation");
@@ -355,7 +367,16 @@ internal sealed class Dashboard : Form
         Section("Monitoring");
         Note(app.Demo ? "Simulation uses sample devices and temporary preferences." :
             app.TraceAvailable ? "Listening for Bluetooth codec negotiations." : "Codec tracing unavailable. Check ETW permissions.", !app.TraceAvailable && !app.Demo);
-        Note("Preview mode is active. CodecGuard never reconnects devices in this build.");
+        if (!app.Demo)
+        {
+            Note(app.HasAutomatic ? $"{app.Mode} · {app.ModeDetail}" : "Recovery is off. Enable it separately in each device’s preferences.");
+            if (app.Recovering)
+                Row("Cancel retry", 42, c =>
+                {
+                    c.Card();
+                    c.Text("Cancel current recovery", 16, 0, c.W - 32, c.H, 14, c.P.Accent, true);
+                }, () => app.StopRecovery("Recovery canceled"));
+        }
         Section("System tray");
         Note("Closing this window keeps CodecGuard running. Choose Exit in the tray to quit.");
         Row("Exit CodecGuard", 44, c =>
