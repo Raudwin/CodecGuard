@@ -20,6 +20,12 @@ Windows recorded 36 seconds in S0 Modern Standby on the test laptop. The tray an
 
 This checks post-wake discovery, tracing and recovery. Hibernation and sleep during an active retry remain untested on hardware.
 
+### Active microphone test
+
+With Discord using a microphone, a Q20i power cycle led to an SBC negotiation at 44.1 kHz. A separate read-only check of Windows capture sessions briefly showed no active microphone around negotiation. CodecGuard scheduled a retry. At the final check four seconds later it detected an active microphone, canceled the disconnect and entered the configured three-minute cooldown. No automatic disconnect occurred.
+
+The two checks sample capture state at different times. Both can miss a call if capture is inactive at both checks. A block at the final check starts cooldown. Releasing the microphone or reaching the end of cooldown does not trigger a disconnect. Recovery requires a fresh fallback event.
+
 ## Deployment layout
 
 For a fresh deployment build both projects in an ordinary shell from a trusted checkout. Use the .NET 10 SDK and the Windows x64 Desktop Runtime.

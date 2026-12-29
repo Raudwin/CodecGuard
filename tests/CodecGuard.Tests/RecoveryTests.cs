@@ -140,6 +140,19 @@ internal static class RecoveryTests
         deny = true;
         Tick(4);
         check(!engine.Pending && drops == 0 && message.Contains("Microphone"), "failed preflight leaves audio alone");
+        // Capture can drop out during Bluetooth negotiation and resume before the final check.
+        deny = false;
+        Feed(183);
+        check(!engine.Pending && message.Contains("cooldown"), "mic block suppresses fallbacks during cooldown");
+        Tick(184);
+        check(!engine.Pending && drops == 0 && reconnects == 0,
+            "ending capture and cooldown cannot revive a blocked disconnect");
+        Feed(185);
+        Tick(189);
+        Tick(194);
+        Feed(196, Codec.Aac);
+        check(!engine.Pending && drops == 1 && reconnects == 1 && message.Contains("verified"),
+            "a fresh fallback after microphone cooldown can recover normally");
         engine = Create();
         Feed(0);
         Tick(4);
