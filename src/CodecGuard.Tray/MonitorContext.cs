@@ -13,6 +13,11 @@ internal sealed class MonitorContext : ApplicationContext
     private readonly ToolStripMenuItem status;
     private readonly ToolStripMenuItem tracing = new("Codec monitoring paused") { Enabled = false };
     private TraceClient? trace;
+    private readonly MonitorRetry traceRetry;
+    private readonly MonitorRetry discoveryRetry;
+    private bool suspended, traceInterrupted;
+    private DateTimeOffset acceptAfter;
+    internal string TraceStatus => tracing.Text ?? "";
     private readonly ProfileStore? profiles;
     private DeviceDiscovery? discovery;
     private readonly bool demo;
@@ -27,7 +32,7 @@ internal sealed class MonitorContext : ApplicationContext
     public bool HasAutomatic => devices.Values.Any(d => d.RecoveryEnabled);
     public bool Recovering => recovery.Pending;
     public string Mode => Demo ? "Simulation" : !HasAutomatic ? "Preview mode" :
-        !TraceAvailable || LegacyActive || !inventoryReady || !allowRecovery ? "Recovery paused" :
+        suspended || !TraceAvailable || LegacyActive || !inventoryReady || !allowRecovery ? "Recovery paused" :
         Recovering ? "Recovering" : "Auto recovery";
     public string ModeDetail => !HasAutomatic ? "No automatic retries" :
         LegacyActive ? "AAC Guard running" : !TraceAvailable ? "Tracing unavailable" :
@@ -87,9 +92,9 @@ internal sealed class MonitorContext : ApplicationContext
         dashboard?.RequestUpdate();
     }
 
-    private void Log(DeviceMenu device, string message)
+    private void Log(DeviceMenu? device, string message)
     {
-        activity.Insert(0, new(DateTimeOffset.Now, device.DeviceName, message));
+        activity.Insert(0, new(DateTimeOffset.Now, device?.DeviceName ?? "CodecGuard", message));
         if (activity.Count > 100) activity.RemoveAt(100);
         dashboard?.RequestUpdate();
     }
@@ -97,10 +102,12 @@ internal sealed class MonitorContext : ApplicationContext
     public MonitorContext(bool demo, bool allowRecovery = false)
     {
         this.demo = demo;
+        traceRetry = new(StartTrace);
+        discoveryRetry = new(StartDiscovery);
         Settings = demo ? new() : Preferences.Load(SettingsPath);
         StartupEnabled = !demo && Login.Installed && Login.Enabled;
         this.allowRecovery = allowRecovery && !demo;
-        recovery = new RecoveryEngine(Disconnect, OnRecoveryStatus);
+        recovery = new RecoveryEngine(Disconnect, OnRecoveryStatus, () => new WindowsAudio().CaptureActive());
         recovery.Configure(Settings);
         recovery.Recovered += OnRecovered;
         retryTimer.Tick += (_, _) =>
@@ -143,7 +150,7 @@ internal sealed class MonitorContext : ApplicationContext
 
             menu.Items.Insert(menu.Items.Count - 1, new ToolStripMenuItem("Refresh devices", null, (_, _) => RefreshDevices()));
             SystemEvents.PowerModeChanged += PowerChanged;
-            RefreshDevices();
+            StartDiscovery();
         }
         tray.Visible = true;
     }
@@ -192,37 +199,65 @@ internal sealed class MonitorContext : ApplicationContext
 
     public void StartTrace()
     {
+        if (closing || suspended || trace != null) return;
+        traceRetry.Stop();
         if (demo || !Login.Installed)
         {
             TraceUnavailable("Use the installed tray and helper to monitor live events.");
             return;
         }
         tracing.Text = "Connecting to trace helper";
-        trace = new TraceClient();
-        trace.Start(() => Post(() =>
+        dashboard?.RequestUpdate();
+        var client = trace = new TraceClient();
+        client.Start(() => Post(() =>
         {
-            TraceAvailable = true;
-            tracing.Text = "Codec monitoring active";
-            tracing.ToolTipText = "";
-            tray.Text = InventoryStatus;
-            SyncRecovery();
-        }), sample => Post(() => LiveSample(sample)), message => Post(() => TraceUnavailable(message)));
+            if (trace == client) TraceReady();
+        }), sample => Post(() =>
+        {
+            if (trace == client) LiveSample(sample);
+        }), message => Post(() =>
+        {
+            if (trace != client) return;
+            trace = null;
+            client.Dispose();
+            TraceUnavailable(message);
+        }));
     }
 
-    private void TraceUnavailable(string message)
+    internal void TraceReady()
     {
+        traceRetry.Ready(Environment.TickCount64);
+        TraceAvailable = true;
+        if (traceInterrupted) Log(null, "Codec monitoring restored");
+        traceInterrupted = false;
+        tracing.Text = "Codec monitoring active";
+        tracing.ToolTipText = "";
+        tray.Text = InventoryStatus;
+        SyncRecovery();
+    }
+
+    internal void TraceUnavailable(string message)
+    {
+        if (TraceAvailable)
+        {
+            traceInterrupted = true;
+            Log(null, "Codec monitoring interrupted");
+            foreach (var item in devices.Values) item.ClearSession();
+        }
         TraceAvailable = false;
         StopRecovery("Codec monitoring stopped");
-        dashboard?.RequestUpdate();
-        tracing.Text = "Codec monitoring unavailable · Check trace helper";
+        tracing.Text = !demo && Login.Installed && !suspended
+            ? $"Monitoring paused · Retrying in {traceRetry.Schedule(Environment.TickCount64)} s"
+            : "Codec monitoring unavailable · Check trace helper";
         tracing.ToolTipText = message;
         tray.Text = "CodecGuard · Codec tracing unavailable";
     }
 
-    private void LiveSample(Negotiation sample)
+    internal void LiveSample(Negotiation sample)
     {
+        if (suspended || sample.At <= acceptAfter || !TraceAvailable) return;
         AddSample(sample);
-        if (!allowRecovery || !TraceAvailable) return;
+        if (!allowRecovery) return;
         var item = devices[sample.Device];
         if (!item.RecoveryEnabled) return;
         UpdateLegacy();
@@ -245,7 +280,7 @@ internal sealed class MonitorContext : ApplicationContext
 
     private Action Disconnect(ulong address)
     {
-        if (!allowRecovery || !TraceAvailable || !inventoryReady ||
+        if (suspended || !allowRecovery || !TraceAvailable || !inventoryReady ||
             !inventory.TryGetValue(address, out var d) || !d.Connected ||
             !devices.TryGetValue(address, out var item) || !item.RecoveryEnabled)
             throw new InvalidOperationException("Device or monitoring unavailable.");
@@ -277,25 +312,62 @@ internal sealed class MonitorContext : ApplicationContext
 
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.Suspend) Post(() => StopRecovery("Computer suspending"));
-        if (e.Mode == PowerModes.Resume) Post(() => RefreshDevices(reset: true));
+        if (e.Mode == PowerModes.Suspend) Post(SuspendMonitoring);
+        if (e.Mode == PowerModes.Resume)
+        {
+            var resumed = DateTimeOffset.Now;
+            Post(() => ResumeMonitoring(resumed));
+        }
     }
 
-    public void RefreshDevices(bool reset = false)
+    internal void SuspendMonitoring()
     {
+        suspended = true;
+        traceRetry.Stop();
+        discoveryRetry.Stop();
+        ++generation;
+        inventoryReady = false;
+        StopRecovery("Computer suspending");
+        discovery?.Dispose();
+        discovery = null;
+    }
+
+    internal void ResumeMonitoring(DateTimeOffset resumed)
+    {
+        suspended = false;
+        acceptAfter = resumed;
+        StopRecovery("Resumed from sleep");
+        foreach (var item in devices.Values) item.ClearSession();
+        RefreshDevices();
+    }
+
+    public void RefreshDevices()
+    {
+        if (closing || suspended || demo) return;
+        if (!TraceAvailable && Login.Installed) StartTrace();
+        StartDiscovery();
+    }
+
+    private void StartDiscovery()
+    {
+        if (closing || suspended || demo) return;
+        discoveryRetry.Stop();
         int current = ++generation;
         inventoryReady = false;
-        if (reset) StopRecovery("Resumed from sleep");
         UpdateLegacy();
         discovery?.Dispose();
-        if (reset) foreach (var item in devices.Values) item.ClearSession();
+        discovery = null;
         SetStatus("Finding headphones…");
         void Failed()
         {
             if (generation != current) return;
+            ++generation;
             inventoryReady = false;
             StopRecovery("Device discovery stopped");
-            SetStatus("Discovery stopped · Refresh devices");
+            discovery?.Dispose();
+            discovery = null;
+            int seconds = discoveryRetry.Schedule(Environment.TickCount64);
+            SetStatus($"Discovery stopped · Retrying in {seconds} s");
         }
         try
         {
@@ -306,19 +378,20 @@ internal sealed class MonitorContext : ApplicationContext
         }
         catch (Exception)
         {
-            discovery?.Dispose();
             Failed();
         }
     }
 
     private void SetStatus(string text)
     {
-        tray.Text = status.Text = "CodecGuard · " + text;
+        status.Text = "CodecGuard · " + text;
+        tray.Text = traceRetry.Pending ? "CodecGuard · Codec tracing unavailable" : status.Text;
         dashboard?.RequestUpdate();
     }
 
     internal void ApplyInventory(Headphones[] list)
     {
+        discoveryRetry.Ready(Environment.TickCount64);
         inventory = list.ToDictionary(d => d.Address);
         inventoryReady = true;
         if (recovery.Active is ulong active)
@@ -398,6 +471,8 @@ internal sealed class MonitorContext : ApplicationContext
             closing = true;
             recovery.Cancel("Exiting");
             retryTimer.Dispose();
+            traceRetry.Dispose();
+            discoveryRetry.Dispose();
             if (!demo) SystemEvents.PowerModeChanged -= PowerChanged;
             dashboard?.Close();
             tray.Visible = false;

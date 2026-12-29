@@ -120,6 +120,7 @@ var ui = new Thread(() =>
     {
         ProfileTests.Run(Check);
         DashboardTests.Run(Check);
+        MonitorTests.Run(Check);
         if (args.Contains("--discover"))
         {
             using var live = new MonitorContext(demo: false);

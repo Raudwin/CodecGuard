@@ -105,8 +105,9 @@ internal sealed class WindowsAudio
     public Action Disconnect(ulong address, Guid container)
     {
         if (LegacyRunning()) throw new InvalidOperationException("AAC Guard is running.");
-        if (CaptureActive()) throw new InvalidOperationException("A microphone is in use.");
         var filter = Resolve(address, container);
+        // Keep the last check as close as possible to the disconnect request.
+        if (CaptureActive()) throw new InvalidOperationException("A microphone is in use.");
         Request(filter, KsBluetoothAudio.OneShotDisconnect);
         // Keep the original filter identity even after Windows removes the active endpoint.
         return () => new WindowsAudio().Request(filter, KsBluetoothAudio.OneShotReconnect);

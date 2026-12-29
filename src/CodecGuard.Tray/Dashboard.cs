@@ -218,7 +218,7 @@ internal sealed class Dashboard : Form
         var main = Ordered.FirstOrDefault(d => d.Connected != false);
         Hero(main);
         if (!app.Demo && !app.TraceAvailable)
-            Note("Trace helper unavailable. Check the installed CodecGuard Trace task.", true);
+            Note(app.TraceStatus, true);
         else if (app.LegacyActive && app.HasAutomatic) Note("Recovery paused while AAC Guard is running.", true);
         else if (!app.Demo && app.InventoryStatus.Contains("stopped")) Note(app.InventoryStatus, true);
         else if (main is { Latest: null }) Note("The codec appears after the next Bluetooth audio negotiation.");
@@ -418,7 +418,7 @@ internal sealed class Dashboard : Form
                 theme == app.Appearance, () => app.SetAppearance(theme));
         Section("Monitoring");
         Note(app.Demo ? "Simulation uses sample devices and temporary preferences." :
-            app.TraceAvailable ? "Listening for Bluetooth codec negotiations." : "The trace helper is unavailable.", !app.TraceAvailable && !app.Demo);
+            app.TraceAvailable ? "Listening for Bluetooth codec negotiations." : app.TraceStatus, !app.TraceAvailable && !app.Demo);
         if (!app.Demo)
         {
             Note(app.HasAutomatic ? $"{app.Mode} · {app.ModeDetail}" : "Recovery is off. Enable it separately in each device’s preferences.");

@@ -2,9 +2,17 @@
 
 CodecGuard uses two processes on Windows 11 x64. The tray refuses an elevated launch. It owns the dashboard, per-user settings, device discovery and Windows audio requests. The elevated helper has no UI, no settings file and no API to issue commands. Its job is to open the Bluetooth ETW session and forward successful negotiations.
 
-The installed tray starts the **CodecGuard Trace** scheduled task on demand. The helper serves a one-way pipe in the current desktop session. The pipe grants read access to the signed-in user and denies network access. Both ends check the other process's executable path and session. A fixed version header indicates readiness, followed by 24-byte records containing Bluetooth address, codec ID, sample rate and time. The tray rejects malformed records. Losing the connection pauses recovery. The tray retries helper startup a limited number of times.
+The installed tray starts the **CodecGuard Trace** scheduled task on demand. The helper serves a one-way pipe in the current desktop session. The pipe grants read access to the signed-in user and denies network access. Both ends check the other process's executable path and session. A fixed version header indicates readiness, followed by 24-byte records containing Bluetooth address, codec ID, sample rate and time. The tray rejects malformed records. Losing the connection pauses recovery and clears the last observed codec.
 
 The helper exits if no verified client connects within 15 seconds or the connected tray process terminates. The sign-in option only starts the normal tray. Never create a sign-in trigger for the elevated helper.
+
+## Monitoring reliability
+
+The tray retries a failed helper connection or stopped device watcher after 3, 6, 15, 30, 60 and 120 seconds, then every five minutes. Each has an independent timer that stops when monitoring is healthy. After one minute of stable operation the next failure starts at three seconds again. **Refresh** can retry sooner. These delays are separate from the per-device Bluetooth reconnect limit.
+
+After an interruption, check **Activity** for the restoration event. The codec stays unknown until Windows negotiates again. On resume the tray refreshes device discovery, clears old codec observations and ignores queued events from before wake.
+
+In a Windows 11 live test, stopping only the CodecGuard A2DP trace session three times caused the helper to exit each time. The same tray process restored monitoring with a new helper and an active Bluetooth provider after approximately 3.5, 6.4 and 15.5 seconds, including startup and verification time. The Q20i stayed connected. This test did not require a new Bluetooth negotiation.
 
 ## Deployment layout
 

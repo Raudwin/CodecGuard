@@ -8,11 +8,11 @@ internal static class RecoveryTests
         int drops = 0, reconnects = 0;
         ulong lastDevice = 0;
         string message = "";
-        bool deny = false, failRestore = false;
+        bool deny = false, failRestore = false, capturing = false, captureError = false;
         RecoveryEngine Create()
         {
             drops = reconnects = 0;
-            deny = failRestore = false;
+            deny = failRestore = capturing = captureError = false;
             message = "";
             return new RecoveryEngine(id =>
             {
@@ -24,7 +24,8 @@ internal static class RecoveryTests
                     reconnects++;
                     if (failRestore) throw new IOException();
                 };
-            }, (_, text) => message = text);
+            }, (_, text) => message = text,
+                () => captureError ? throw new IOException() : capturing);
         }
 
         var engine = Create();
@@ -114,6 +115,27 @@ internal static class RecoveryTests
         Tick(25);
         check(!engine.Pending && drops == 0, "delayed timer cannot disconnect after sleep");
         engine = Create();
+        capturing = true;
+        Feed(0);
+        capturing = false;
+        Tick(4);
+        check(!engine.Pending && drops == 0 && message.Contains("microphone"),
+            "a call at negotiation blocks a retry even if it ends during grace");
+        captureError = true;
+        Feed(6);
+        Tick(10);
+        check(!engine.Pending && drops == 0 && message.Contains("Cannot verify"),
+            "uncertain capture status leaves audio alone");
+        engine = Create();
+        Feed(0);
+        Tick(4);
+        Tick(9);
+        capturing = true;
+        Feed(10);
+        Tick(14);
+        check(!engine.Pending && drops == 1 && reconnects == 1 && message.Contains("microphone"),
+            "call between attempts prevents the second disconnect");
+        engine = Create();
         Feed(0);
         deny = true;
         Tick(4);
@@ -126,6 +148,15 @@ internal static class RecoveryTests
         Tick(40);
         check(reconnects == 1 && !engine.Pending && message.Contains("failed"), "reconnect failure stops the cycle");
 
+        engine = Create();
+        engine.Recovered += _ => successes++;
+        Feed(0);
+        Tick(4);
+        failRestore = true;
+        engine.Cancel("Computer suspending");
+        Tick(10);
+        check(!engine.Pending && reconnects == 1 && message.Contains("Reconnect failed") && successes == 1,
+            "suspend reports restoration failure once and never triggers auto-exit");
         engine = Create();
         engine.Recovered += _ => successes++;
         engine.Configure(new Preferences(true, true, 1, 2, 3, 1));
