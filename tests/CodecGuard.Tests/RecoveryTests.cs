@@ -185,6 +185,40 @@ internal static class RecoveryTests
         Feed(67, Codec.Aac);
         check(!engine.Pending && successes == 1, "improvement without a retry does not exit");
 
+        engine = Create();
+        engine.Configure(new Preferences(Attempts: 4, GraceSeconds: 7, ReconnectSeconds: 6, CooldownMinutes: 17));
+        int manualSuccesses = 0;
+        engine.Recovered += _ => manualSuccesses++;
+        engine.RequestRetry(0, Codec.Aac, At(0));
+        engine.RequestRetry(1, Codec.Unknown, At(0));
+        check(!engine.Pending, "manual retry needs a valid address and explicit codec");
+        capturing = true;
+        engine.RequestRetry(1, Codec.Aac, At(0));
+        check(!engine.Pending && message.Contains("microphone"), "manual retry respects microphone use");
+        capturing = false;
+        engine.RequestRetry(1, Codec.Aac, At(1));
+        engine.RequestRetry(2, Codec.Aac, At(4));
+        Tick(7);
+        check(engine.Active == 1 && drops == 0, "manual request starts without an event and respects grace and exclusivity");
+        Tick(8);
+        Tick(13);
+        check(drops == 1 && reconnects == 0, "manual retry uses the configured reconnect delay");
+        Tick(14);
+        Feed(13, Codec.Aac, delay: 2);
+        check(engine.Pending && reconnects == 1 && manualSuccesses == 0, "old event cannot confirm a manual reconnect");
+        Feed(16, Codec.Aac);
+        check(!engine.Pending && manualSuccesses == 1, "manual reconnect requires fresh confirmation");
+        engine.RequestRetry(1, Codec.Sbc, At(20));
+        engine.Cancel("User canceled");
+        Tick(27);
+        check(drops == 1 && !engine.Pending, "manual retry is cancelable before disconnection");
+        engine.RequestRetry(1, Codec.Sbc, At(30));
+        Tick(37);
+        Tick(43);
+        Tick(65);
+        engine.RequestRetry(1, Codec.Sbc, At(66));
+        check(!engine.Pending && message.Contains("cooldown"), "manual request cannot bypass cooldown");
+
         const string filter = @"{2}.\\?\bthenum#{0000110b-0000-1000-8000-00805f9b34fb}_localmfg&0000#8&abc&0&001122334455_c00000000#test";
         check(WindowsAudio.Matches(filter, 0x001122334455) && !WindowsAudio.Matches(filter, 0x001122334456) &&
             !WindowsAudio.Matches(filter.Replace("110b", "111e"), 0x001122334455), "reject another address and hands-free profile");

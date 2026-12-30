@@ -6,9 +6,12 @@ public sealed record Preferences(
     bool ExitOnRecovery = false, bool Notify = false, int Attempts = 2,
     int GraceSeconds = 4, int ReconnectSeconds = 5, int CooldownMinutes = 3)
 {
+    public const int MaxAttempts = 5, MinGrace = 2, MinReconnect = 3, MaxDelay = 15, MaxCooldown = 30;
+
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool Valid => Attempts is 1 or 2 && GraceSeconds is 2 or 4 or 8 &&
-        ReconnectSeconds is 3 or 5 or 8 && CooldownMinutes is 1 or 3 or 5 or 10;
+    public bool Valid => Attempts is >= 1 and <= MaxAttempts &&
+        GraceSeconds is >= MinGrace and <= MaxDelay && ReconnectSeconds is >= MinReconnect and <= MaxDelay &&
+        CooldownMinutes is >= 1 and <= MaxCooldown;
 
     public static Preferences Load(string path)
     {

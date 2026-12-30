@@ -1,6 +1,6 @@
 namespace CodecGuard.Core;
 
-// Serialized by the UI thread. Only production ETW events may enter this engine.
+// Serialized by the UI thread. Only a fresh live event can verify a reconnect.
 // One device at a time across the radio, with independent cooldowns by address.
 public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong, string> report,
     Func<string?>? microphoneBlock = null)
@@ -65,6 +65,19 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong,
             return;
         }
         if (Pending && phase != Phase.Verifying) return;
+        Schedule(id, preferred, now);
+    }
+
+    // An explicit user request can start a cycle even before the first live event.
+    // Never replay an old negotiation or treat the button as confirmation.
+    public void RequestRetry(ulong id, Codec preferred, DateTimeOffset now)
+    {
+        if (Pending || id is 0 or > 0xFFFFFFFFFFFF || preferred is not (Codec.Aac or Codec.Sbc)) return;
+        Schedule(id, preferred, now);
+    }
+
+    private void Schedule(ulong id, Codec preferred, DateTimeOffset now)
+    {
         if (now < cooldown.GetValueOrDefault(id))
         {
             report(id, "Recovery paused · In cooldown");

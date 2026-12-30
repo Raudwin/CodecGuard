@@ -50,6 +50,8 @@ WelcomeLabel2=This will install [name/ver] on your computer.%n%nSetup registers 
 [Tasks]
 Name: "startup"; Description: "Start {#Product} silently when I sign in"; GroupDescription: "Startup"; Check: StartupOwned
 Name: "startup"; Description: "Start {#Product} silently when I sign in"; GroupDescription: "Startup"; Check: not StartupOwned; Flags: unchecked
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts"; Check: DesktopOwned
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts"; Check: not DesktopOwned; Flags: unchecked
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion
@@ -57,6 +59,10 @@ Source: "{#Payload}\Trace\*"; DestDir: "{app}\Trace"; Flags: ignoreversion recur
 
 [Icons]
 Name: "{userprograms}\{#Product}"; Filename: "{app}\CodecGuard.Tray.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\{#Product}"; Filename: "{app}\CodecGuard.Tray.exe"; WorkingDir: "{app}"; Tasks: desktopicon; Check: DesktopAvailable
+
+[InstallDelete]
+Type: files; Name: "{userdesktop}\{#Product}.lnk"; Tasks: not desktopicon; Check: DesktopOwned
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#Product}"; ValueData: """{app}\CodecGuard.Tray.exe"" --tray"; Tasks: startup
@@ -143,6 +149,29 @@ var
 begin
   Result := RegQueryStringValue(HKCU, RunKey, Product, Command) and
             (CompareText(Command, StartupCommand) = 0);
+end;
+
+function DesktopOwned: Boolean;
+var
+  Path: String;
+  Shell, Link: Variant;
+begin
+  Result := False;
+  Path := ExpandConstant('{userdesktop}\{#Product}.lnk');
+  if not FileExists(Path) or IsRedirected(Path) then Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(Path);
+    Result := (CompareText(Link.TargetPath, FixedDir + '\CodecGuard.Tray.exe') = 0) and
+              (Link.Arguments = '');
+  except
+    Log('Could not verify the desktop shortcut. Leaving it unchanged.');
+  end;
+end;
+
+function DesktopAvailable: Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{userdesktop}\{#Product}.lnk')) or DesktopOwned;
 end;
 
 procedure ConnectScheduler;

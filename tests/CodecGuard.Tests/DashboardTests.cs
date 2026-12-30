@@ -12,6 +12,9 @@ internal static class DashboardTests
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr window);
 
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr param, IntPtr data);
+
     internal static void Run(Action<bool, string> check)
     {
         using var demo = new MonitorContext(true);
@@ -22,6 +25,15 @@ internal static class DashboardTests
             ShowInTaskbar = false
         };
         form.Show();
+
+        void Snapshot(Control window, string name)
+        {
+            if (Environment.GetEnvironmentVariable("CODECGUARD_PREVIEWS") is not { Length: > 0 } directory) return;
+            Directory.CreateDirectory(directory);
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(0, 0, image.Width, image.Height));
+            image.Save(Path.Combine(directory, name + ".png"));
+        }
 
         IEnumerable<Surface> Items() => form.Controls.OfType<Panel>()
             .SelectMany(p => p.Controls.OfType<Surface>());
@@ -51,16 +63,88 @@ internal static class DashboardTests
         Click("Clear history");
         check(demo.Activity.Count == 0, "clear session activity");
         Click("Settings");
+        var toggle = Items().First(c => c.AccessibleName == "Exit after successful recovery, off");
+        var handle = toggle.Handle;
+        toggle.Focus();
         Click("Exit after successful recovery, off");
+        form.RequestUpdate();
+        Application.DoEvents();
+        check(!toggle.IsDisposed && toggle.Handle == handle && toggle.Focused &&
+            toggle.AccessibleName == "Exit after successful recovery, on" && toggle.AccessibleDescription?.Length > 0,
+            "toggle retains its window, focus and help while updating");
         check(demo.Settings.ExitOnRecovery, "exit-after-recovery switch changes the session option");
         Click("Dark");
         form.ApplyTheme();
         Application.DoEvents();
         check(form.Colors.Dark, "dark mode");
+        Snapshot(form, "settings");
+        Click("Maximum attempts, 2");
+        check(form.Controls.OfType<ValuePicker>().Single().BackColor == form.Colors.Card,
+            "open themed picker");
+        Click("Maximum attempts, 2");
+        check(!form.Controls.OfType<ValuePicker>().Any(), "second click closes the picker");
+        Click("Cooldown after failure, 3 min");
+        var picker = form.Controls.OfType<ValuePicker>().Single();
+        check(form.GetChildAtPoint(new Point(picker.Left + 8, picker.Top + 8)) == picker &&
+            form.ClientRectangle.Contains(picker.Bounds), "picker is on top and inside the window");
+        Snapshot(picker, "picker");
+        Click("17 min");
+        form.RequestUpdate();
+        Application.DoEvents();
+        check(demo.Settings.CooldownMinutes == 17 && !form.Controls.OfType<ValuePicker>().Any(),
+            "choose an intermediate value and dismiss");
+        form.ClientSize = new Size(1600, 860);
+        Application.DoEvents();
+        check(toggle.Right < Items().Single(c => c.AccessibleName == "Maximum attempts, 2").Left,
+            "wide settings use separate columns");
+        Snapshot(form, "wide");
+        form.Size = form.MinimumSize;
+        Application.DoEvents();
+        var scroll = form.Controls.OfType<PageScroll>().Single();
+        SendMessage(toggle.Handle, 0x020A, new IntPtr(-120 << 16), IntPtr.Zero); // WM_MOUSEWHEEL
+        check(SystemInformation.MouseWheelScrollLines == 0 || scroll.Offset > 0, "wheel over a toggle scrolls the page");
+        scroll.MoveTo(int.MaxValue);
+        check(scroll.Visible && scroll.Offset == scroll.Maximum && scroll.Offset > 0, "themed scroll reaches page bottom");
+        Click("Show recovery notifications, off");
+        form.RequestUpdate();
+        Application.DoEvents();
+        check(scroll.Offset == scroll.Maximum, "settings change preserves scrolling");
+        Snapshot(form, "scrolled");
+        foreach (bool dark in new[] { true, false })
+        {
+            using var dialog = new RecoveryPrompt("soundcore Q20i", Codec.Aac, new(Attempts: 5), new Palette(dark))
+            {
+                StartPosition = FormStartPosition.Manual,
+                Location = new Point(-16000, -16000)
+            };
+            dialog.Show();
+            Application.DoEvents();
+            check(dialog.BackColor == dialog.Colors.Background && dialog.ActiveControl == dialog.CancelButton,
+                "recovery dialog uses the selected theme and defaults to Cancel");
+            Snapshot(dialog, dark ? "prompt-dark" : "prompt-light");
+            dialog.Close();
+            using var confirm = new RecoveryPrompt("Studio", Codec.Sbc, new(Attempts: 1), new Palette(dark))
+            {
+                StartPosition = FormStartPosition.Manual,
+                Location = new Point(-16000, -16000)
+            };
+            confirm.Shown += (_, _) => confirm.BeginInvoke(() =>
+            {
+                if (dark) confirm.CancelButton!.PerformClick();
+                else confirm.Controls.OfType<Surface>().Single(c => c.AccessibleName == "Enable recovery").PerformClick();
+            });
+            check(confirm.ShowDialog(form) == (dark ? DialogResult.Cancel : DialogResult.OK),
+                "recovery dialog returns the chosen consent");
+        }
+        form.ClientSize = new Size(910, 685);
         Click("Light");
         form.ApplyTheme();
         Application.DoEvents();
         check(!form.Colors.Dark, "light mode");
+        Snapshot(form, "light");
+        form.Navigate(Page.Devices, demo.Devices[1]);
+        Application.DoEvents();
+        Snapshot(form, "device");
         Click("Dashboard");
         form.Size = form.MinimumSize;
         using var bitmap = new Bitmap(form.Width, form.Height);

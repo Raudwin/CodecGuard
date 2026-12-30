@@ -1,6 +1,6 @@
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param([ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')][string]$Version = '0.1.0-beta.1')
+param([ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')][string]$Version = '0.1.0-beta.2')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'artifacts\installer'
@@ -11,6 +11,7 @@ $directory = "$env:ProgramFiles\$name"
 $uninstall = "$directory\unins000.exe"
 $entry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Raudwin.CodecGuard.SetupTest_is1'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "$name.lnk"
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) "$name.lnk"
 $data = "$env:LOCALAPPDATA\$name"
 $profile = "$data\profiles.json"
@@ -42,14 +43,19 @@ function Invoke-SetupStep($Step, $Arguments = '', $Program = $installer.FullName
 }
 
 function Assert-CleanInstallState {
-    foreach ($path in $directory,$entry,$shortcut) {
+    foreach ($path in $directory,$entry,$shortcut,$desktopLink) {
         Assert-TestResult (!(Test-Path -LiteralPath $path)) "Unexpected test artifact $path"
     }
     Assert-TestResult ($null -eq (Get-TestStartup)) 'Unexpected test startup value'
     Assert-TestResult ($null -eq (Find-TestTask)) 'Unexpected test helper task'
 }
 
-function Assert-Installation([bool]$Startup) {
+function Assert-Installation([bool]$Startup, [bool]$Desktop = $false) {
+    Assert-TestResult ((Test-Path -LiteralPath $desktopLink) -eq $Desktop) 'Unexpected desktop shortcut state'
+    if ($Desktop) {
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($desktopLink)
+        Assert-TestResult ($link.TargetPath -eq "$directory\CodecGuard.Tray.exe" -and !$link.Arguments) 'Wrong desktop target'
+    }
     foreach ($path in "$directory\CodecGuard.Tray.exe","$directory\Trace\CodecGuard.Trace.exe",
         "$directory\Trace\amd64\KernelTraceControl.dll",$uninstall,$entry,$shortcut) {
         Assert-TestResult (Test-Path -LiteralPath $path) "Missing $path"
@@ -90,19 +96,19 @@ try {
     Assert-CleanInstallState
     Invoke-SetupStep install
     Assert-Installation $false
-    Invoke-SetupStep enable '/TASKS="startup"'
-    Assert-Installation $true
+    Invoke-SetupStep enable '/TASKS="startup,desktopicon"'
+    Assert-Installation $true $true
     Invoke-SetupStep upgrade
-    Assert-Installation $true
-    Invoke-SetupStep optout '/MERGETASKS="!startup"'
+    Assert-Installation $true $true
+    Invoke-SetupStep optout '/MERGETASKS="!startup,!desktopicon"'
     Assert-Installation $false
     Invoke-SetupStep optin '/TASKS="startup"'
     Assert-Installation $true
     Remove-ItemProperty -LiteralPath $run -Name $name
     Invoke-SetupStep disabled
     Assert-Installation $false
-    Invoke-SetupStep reenable '/TASKS="startup"'
-    Assert-Installation $true
+    Invoke-SetupStep reenable '/TASKS="startup,desktopicon"'
+    Assert-Installation $true $true
 } finally {
     if (Test-Path -LiteralPath $uninstall) { Invoke-SetupStep uninstall '' $uninstall }
     $kept = Test-Path -LiteralPath $profile

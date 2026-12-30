@@ -39,7 +39,7 @@ internal sealed class MonitorContext : ApplicationContext
         Recovering ? "Recovering" : "Auto recovery";
     public string ModeDetail => !HasAutomatic ? "No automatic retries" :
         LegacyActive ? "AAC Guard running" : !TraceAvailable ? "Tracing unavailable" :
-        !inventoryReady ? "Waiting for devices" : Settings.Attempts == 1 ? "One retry" : "Up to two retries";
+        !inventoryReady ? "Waiting for devices" : Settings.Attempts == 1 ? "One retry" : $"Up to {Settings.Attempts} retries";
     private int generation;
     private volatile bool closing;
     private readonly List<ActivityEntry> activity = [];
@@ -283,6 +283,20 @@ internal sealed class MonitorContext : ApplicationContext
         catch { LegacyActive = true; }
     }
 
+    internal bool CanRetry(DeviceMenu device) =>
+        allowRecovery && !closing && !suspended && !Recovering && TraceAvailable && inventoryReady &&
+        device.NeedsRetry && devices.GetValueOrDefault(device.Address) == device &&
+        inventory.TryGetValue(device.Address, out var current) && current.Connected;
+
+    internal void RequestRetry(DeviceMenu device)
+    {
+        if (!CanRetry(device)) return;
+        UpdateLegacy();
+        if (LegacyActive) OnRecoveryStatus(device.Address, "Recovery paused while AAC Guard is running");
+        else recovery.RequestRetry(device.Address, device.Preferred, DateTimeOffset.Now);
+        SyncRecovery();
+    }
+
     private Action Disconnect(ulong address)
     {
         if (suspended || !allowRecovery || !TraceAvailable || !inventoryReady ||
@@ -468,6 +482,23 @@ internal sealed class MonitorContext : ApplicationContext
     {
         if (devices.TryGetValue(address, out var item)) return item;
         item = new DeviceMenu(demo ? $"Demo {address}" : Fallback(address), address, profiles);
+        item.ConfirmRecovery = () =>
+        {
+            using var prompt = new RecoveryPrompt(item.DeviceName, item.Preferred, Settings,
+                new Palette(Palette.IsDark(Appearance)));
+            return prompt.ShowDialog(dashboard is { Visible: true } ? dashboard : null) == DialogResult.OK;
+        };
+        if (allowRecovery)
+        {
+            var retry = new ToolStripMenuItem { Visible = false };
+            retry.Click += (_, _) => RequestRetry(item);
+            item.DropDownItems.Add(retry);
+            item.DropDownOpening += (_, _) =>
+            {
+                retry.Text = item.RetryLabel;
+                retry.Visible = CanRetry(item);
+            };
+        }
         item.SetPreviewSettings(Settings);
         item.PreferenceChanged += () =>
         {

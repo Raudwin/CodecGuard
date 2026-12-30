@@ -167,37 +167,48 @@ internal readonly struct Canvas(Graphics graphics, Size size, float scale, Windo
     public void Card() => Box(0, 0, W, H, 9, Hot ? P.Tint : P.Card, P.Border);
 }
 
+internal interface IStyledWindow
+{
+    Palette Colors { get; }
+    WindowFonts Fonts { get; }
+}
+
 internal sealed class Surface : Button
 {
-    private readonly Dashboard owner;
-    private readonly Action<Canvas> paint;
+    private readonly IStyledWindow owner;
+    private Action<Canvas> paint = null!;
+    private Action? invoke;
     private bool hot;
 
-    public Surface(Dashboard owner, string label, Action<Canvas> draw, Action? click)
+    public Surface(IStyledWindow owner)
     {
         this.owner = owner;
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        Click += (_, _) => invoke?.Invoke();
+    }
+
+    internal void Bind(string label, Action<Canvas> draw, Action? click)
+    {
         paint = draw;
+        invoke = click;
         AccessibleName = label;
         AccessibleRole = click == null ? AccessibleRole.StaticText : AccessibleRole.PushButton;
         TabStop = click != null;
-        FlatStyle = FlatStyle.Flat;
-        FlatAppearance.BorderSize = 0;
         SetStyle(ControlStyles.Selectable, TabStop);
-        if (click != null)
-        {
-            Cursor = Cursors.Hand;
-            Click += (_, _) => click();
-        }
+        Cursor = TabStop ? Cursors.Hand : Cursors.Default;
+        Invalidate();
     }
 
-    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hot = TabStop; Invalidate(); }
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hot = true; Invalidate(); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = false; Invalidate(); }
     protected override void OnPaint(PaintEventArgs e)
     {
         e.Graphics.Clear(Parent?.BackColor ?? BackColor);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        paint(new Canvas(e.Graphics, ClientSize, DeviceDpi / 96f, owner.Fonts, owner.Colors, hot));
+        paint(new Canvas(e.Graphics, ClientSize, DeviceDpi / 96f, owner.Fonts, owner.Colors, hot && TabStop));
         if (Focused && ShowFocusCues)
-            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -4, -4));
+            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -4, -4), owner.Colors.Ink, owner.Colors.Card);
     }
 }

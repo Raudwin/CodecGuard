@@ -16,12 +16,24 @@ internal static class ProfileTests
             check(Preferences.Load(file) == settings, "settings resume after restart");
             File.WriteAllText(file, """{"Attempts":999,"ExitOnRecovery":true}""");
             check(Preferences.Load(file) == new Preferences(), "invalid preferences use safe defaults");
+            var granular = new Preferences(Attempts: 5, GraceSeconds: 11, ReconnectSeconds: 12, CooldownMinutes: 29);
+            granular.Save(file);
+            check(Preferences.Load(file) == granular && !(granular with { Attempts = 6 }).Valid &&
+                !(granular with { GraceSeconds = 1 }).Valid && !(granular with { ReconnectSeconds = 16 }).Valid &&
+                !(granular with { CooldownMinutes = 31 }).Valid, "granular options persist within bounded ranges");
             var store = new ProfileStore(path);
             const ulong id = 0x000102030405;
             check(!File.Exists(path) && store.Get(id) == Codec.Unknown, "new device defaults to passive");
             using var original = new DeviceMenu("Studio", id, store);
             original.UpdateDevice("Studio", false);
             Choice(original, Codec.Aac).PerformClick();
+            original.ConfirmRecovery = () => false;
+            original.ToggleRecovery();
+            check(!original.RecoveryEnabled, "declining recovery preserves monitor state");
+            original.ConfirmRecovery = () => true;
+            original.ToggleRecovery();
+            check(original.RecoveryEnabled && store.RecoveryEnabled(id), "confirming recovery opts in only the chosen profile");
+            original.ToggleRecovery();
             store.Save(2, Codec.Sbc);
             check(!File.ReadAllText(path).Contains("000102030405"), "no raw address stored");
             var restarted = new ProfileStore(path);
@@ -52,6 +64,20 @@ internal static class ProfileTests
             var restored = new ProfileStore(path);
             using var auto = new DeviceMenu("Studio", id, restored);
             check(auto.RecoveryEnabled && !restored.RecoveryEnabled(2), "explicit opt-in is saved per device");
+            check(!auto.NeedsRetry, "no manual retry for an offline device");
+            auto.UpdateDevice("Studio", true);
+            check(auto.NeedsRetry && auto.RetryLabel == "Reconnect for AAC",
+                "manual retry is available before the first negotiation");
+            auto.Record(new(id, Codec.Sbc, 44100, now));
+            auto.Choose(Codec.Unknown);
+            check(!auto.NeedsRetry, "monitor-only never offers a reconnect");
+            auto.Choose(Codec.Aac);
+            check(!auto.NeedsRetry, "preference alone does not offer a reconnect");
+            auto.ConfirmRecovery = () => true;
+            auto.ToggleRecovery();
+            check(auto.NeedsRetry, "enabling recovery offers a retry for an existing fallback");
+            auto.Record(new(id, Codec.Aac, 48000, now.AddSeconds(1)));
+            check(!auto.NeedsRetry, "an already preferred connection hides retry");
             auto.Choose(Codec.Sbc);
             check(!auto.RecoveryEnabled && !new ProfileStore(path).RecoveryEnabled(id), "changing target revokes opt-in");
             reset.Save(id, Codec.Aac, recover: true);

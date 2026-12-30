@@ -11,6 +11,9 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     private readonly ToolStripMenuItem automatic = new("Automatic recovery");
     public ulong Address { get; }
     public bool RecoveryEnabled => automatic.Checked;
+    internal bool NeedsRetry => RecoveryEnabled && Connected == true &&
+        Preferred is Codec.Aac or Codec.Sbc && Latest?.Codec != Preferred;
+    internal string RetryLabel => $"Reconnect for {Preferred.ToString().ToUpperInvariant()}";
     public void Report(string message) => verdict.Text = message;
     private string label;
     private bool? connected;
@@ -21,6 +24,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     public Negotiation? Latest => latest;
     public Codec Preferred => policy.Preferred;
     public string Verdict => verdict.Text ?? "";
+    internal Func<bool>? ConfirmRecovery;
     public event Action? PreferenceChanged;
     public event Action<Negotiation>? Observed;
 
@@ -85,13 +89,9 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     public void ToggleRecovery()
     {
         if (!automatic.Enabled || store == null) return;
-        if (!RecoveryEnabled && MessageBox.Show(
-            $"Allow CodecGuard to reconnect {DeviceName} when Windows selects a different codec?\n\n" +
-            "This can interrupt audio and switch playback to speakers. Up to two attempts. " +
-            "Microphone checks cannot detect every call. The preferred codec is not guaranteed. " +
-            "This choice is saved for this device.",
-            "Enable automatic recovery", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
-            MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        var target = Preferred;
+        if (!RecoveryEnabled && (ConfirmRecovery?.Invoke() != true || IsDisposed ||
+            Preferred != target || RecoveryEnabled)) return;
         try { store.Save(Address, Preferred, !RecoveryEnabled); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -99,7 +99,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
             return;
         }
         automatic.Checked = !automatic.Checked;
-        verdict.Text = "Waiting for next negotiation";
+        verdict.Text = latest?.Codec == Preferred ? "Preferred codec observed" : "Waiting for next negotiation";
         PreferenceChanged?.Invoke();
     }
 

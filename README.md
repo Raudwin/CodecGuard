@@ -9,7 +9,7 @@ A Windows 11 tray utility that watches Bluetooth Classic audio negotiations and 
 Use a Windows administrator account with UAC enabled. Run the installer normally and approve the prompt using the same account. Setup checks for the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and offers to open the download page if it is missing.
 
 1. For an update, choose **Exit** from the CodecGuard tray menu. Closing the dashboard keeps the monitor running.
-2. Run **CodecGuard-<version>-win-x64.exe**. Choose whether to start silently at sign-in. Setup installs the tray, Start menu shortcut and on-demand trace task.
+2. Run **CodecGuard-<version>-win-x64.exe**. Choose whether to start silently at sign-in and whether to create a desktop shortcut. Setup installs the tray, Start menu shortcut and on-demand trace task.
 3. Open CodecGuard from the finish page or Start menu. Check tracing in **Settings**, then select a device and choose your preference.
 
 Updates preserve profiles and use the current startup setting by default. To uninstall, exit the tray and use **Settings → Apps → Installed apps → CodecGuard**. Choose **No** when asked to remove preferences if you want to keep them.
@@ -25,7 +25,7 @@ See the [installer guide](installer/README.md) to build the unsigned beta from s
 - **Dashboard** shows a connected device, its last observed codec and recent events. The waveform is decorative. CodecGuard does not read audio samples.
 - **Devices** lists paired headphones. Select one to change preferences. The tray and dashboard share the same selection.
 - **Activity** keeps the last 100 connection, negotiation and preference events in memory. Clear them at any time or exit to discard them.
-- **Settings** controls automatic exit, sign-in startup, optional notifications, retry timing and appearance. The default theme follows Windows. The override is stored in %LOCALAPPDATA%\CodecGuard\appearance.txt.
+- **Settings** controls automatic exit, sign-in startup, optional notifications, retry timing and appearance. Hover over a control for help. Click a timing row again or press Escape to dismiss its picker. The default theme follows Windows. The override is stored in %LOCALAPPDATA%\CodecGuard\appearance.txt.
 
 Close the window to release the dashboard and continue monitoring. Left-click the shield in the notification area or launch CodecGuard again to reopen it. Right-click for quick actions or **Exit**. Pass **--tray** for a silent launch, including when CodecGuard is already running. The dashboard shares the tray process and uses no animation or polling timers.
 
@@ -56,7 +56,7 @@ dotnet run --project src/CodecGuard.Tray -c Release
 
 Open **Devices** in the dashboard or right-click the tray icon. CodecGuard lists paired Bluetooth Classic audio sinks by their Windows names, even when offline. Windows supplies connection and name updates. Use **Refresh devices** to restart discovery if needed. The connection label describes the Bluetooth link. It does not indicate which device is playing audio.
 
-Open a device and choose **Prefer AAC** or **Prefer SBC**. Changes apply to the next negotiation. Choose **Monitor only** to clear that device's preference. This is the default for new devices. Duplicate names get a short address suffix.
+Open a device and choose **Prefer AAC** or **Prefer SBC**. Choosing a preference leaves the current connection alone. Choose **Monitor only** to clear that device's preference. This is the default for new devices. Duplicate names get a short address suffix.
 
 - **Discovery** works independently of codec tracing. A headset already connected at startup appears immediately after enumeration. Until the app observes a negotiation, its codec is unknown.
 - **Codec monitoring** uses Windows event tracing (ETW). Run the dashboard as a normal user. Only the on-demand helper runs elevated. If the helper is unavailable, discovery and preferences remain available and recovery pauses.
@@ -68,11 +68,12 @@ Open a device and choose **Prefer AAC** or **Prefer SBC**. Changes apply to the 
 1. Start the regular app with live codec monitoring available. Check **Settings** for tracing status. If the older Q20iGuard process is running, CodecGuard pauses recovery to avoid competing reconnects.
 2. Open **Devices**, choose the headphones and select **Prefer AAC** or **Prefer SBC**. Only select a target supported by both devices.
 3. Select **Automatic recovery** and confirm the warning. The tray offers the same option. Changing the preferred codec or choosing **Monitor only** clears consent. You can turn recovery off without losing the preference.
-4. On the next fresh fallback, check **Activity** for progress. Use **Cancel retry** on the dashboard or **Cancel current recovery** in the tray. Closing the dashboard keeps monitoring active.
+4. For an already-connected headset, choose **Reconnect for AAC** or **Reconnect for SBC** in device preferences or the tray menu. This optional action appears when monitoring is ready and the preferred codec has not been observed on the current connection. It can interrupt playback even when the current codec is unknown. The same microphone, endpoint, delay and cooldown checks apply. Windows still decides the codec.
+5. Check **Activity** for progress. Use **Cancel retry** on the dashboard or **Cancel current recovery** in the tray. Closing the dashboard keeps monitoring active.
 
 By default, a fresh, successful live SBC or AAC negotiation starts a four-second grace period if the codec differs from your preference. Before disconnecting, CodecGuard checks that the device is still paired and connected and that exactly one active A2DP endpoint matches the address and Windows device container. Other drivers or topology formats may be unsupported. Ambiguity, a failed lookup, or an active microphone session blocks the attempt. CodecGuard checks [active capture sessions](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-getsessionenumerator) when scheduling a retry and again just before disconnecting. It also blocks retries for **15 seconds after the last observed microphone use**. This covers brief capture gaps during Bluetooth changes. See [microphone protection](docs/tracing.md#microphone-protection) for limitations. A call without microphone activity can still be missed. Leave recovery disabled if uninterrupted playback matters.
 
-By default, CodecGuard waits five seconds before requesting a [Windows reconnect](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect) on the same filter. It waits up to 22 seconds for a fresh negotiation on that device. A confirmed fallback allows one more attempt. Failure or timeout starts a three-minute cooldown for that device. Only one recovery runs at a time. Unknown codecs do not trigger recovery. Canceling or exiting in the middle of a disconnect requests immediate restoration. If Windows rejects the request, reconnect manually in Bluetooth settings.
+By default, CodecGuard waits five seconds before requesting a [Windows reconnect](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect) on the same filter. It waits up to 22 seconds for a fresh negotiation on that device. A confirmed fallback allows one more attempt. Failure or timeout starts a three-minute cooldown for that device. Only one recovery runs at a time. Unknown codecs do not trigger automatic recovery. Canceling or exiting in the middle of a disconnect requests immediate restoration. If Windows rejects the request, reconnect manually in Bluetooth settings.
 
 Demo, benchmarks and recording replay cannot issue Bluetooth control commands. In a live test with the separate trace helper, a soundcore Q20i negotiated SBC at 44.1 kHz and recovered to AAC at 48 kHz on the first retry. See [monitoring reliability](docs/tracing.md#monitoring-reliability) for the separate helper restart test.
 
@@ -82,10 +83,10 @@ Global options are stored in %LOCALAPPDATA%\CodecGuard\settings.json. Recovery t
 
 | Setting | Default | Choices |
 |---|---|---|
-| Maximum attempts | 2 | 1 or 2 |
-| Delay before disconnecting | 4 seconds | 2, 4 or 8 seconds |
-| Reconnect delay | 5 seconds | 3, 5 or 8 seconds |
-| Cooldown after failure | 3 minutes | 1, 3, 5 or 10 minutes |
+| Maximum attempts | 2 | 1–5 |
+| Delay before disconnecting | 4 seconds | 2–15 seconds |
+| Reconnect delay | 5 seconds | 3–15 seconds |
+| Cooldown after failure | 3 minutes | 1–30 minutes |
 
 The app saves explicit choices under %LOCALAPPDATA%\CodecGuard\profiles.json using a hash of the Bluetooth address. A rename keeps the preference. A new Bluetooth address gets a separate profile. Unpairing removes the tray entry but retains the preference for future pairing. No audio, names, raw addresses or event history are saved by CodecGuard. Demo mode never reads or writes real profiles.
 
@@ -130,6 +131,8 @@ Memory results include the test harness. Private working set estimates resident 
 Optional ETL paths after **--benchmark** preload recorded negotiations when live tracing is unavailable. Replayed events use the current time and can affect memory through trace decoding. This measures a different workload from a live session. The benchmark never initiates a Bluetooth reconnect.
 
 ## Development priorities
+
+See the [first-run onboarding plan](docs/onboarding.md) for the proposed guided setup and validation steps.
 
 1. Validate physical reconnects, resume and live codec changes on more Windows Bluetooth adapters.
 2. Verify active calls and cancellation during reconnects on additional devices.
