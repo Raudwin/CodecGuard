@@ -107,6 +107,41 @@ internal static class RecoveryTests
         Tick(31);
         check(kind == RecoveryEvent.ConfirmationTimeout, "missing confirmation has a distinct diagnostic category");
         check(!engine.Pending && message.Contains("confirmation") && reconnects == 1, "missing confirmation stops retries");
+
+        // Replay the observed WF-C500 delivery lag using event time and processing time separately.
+        engine = Create();
+        int lateSuccesses = 0;
+        engine.Recovered += _ => lateSuccesses++;
+        Feed(0, delay: 25);
+        Tick(29);
+        check(!engine.Pending && drops == 0, "a fallback delivered 25 seconds late cannot start recovery");
+        Feed(30);
+        Tick(34);
+        Tick(39);
+        // The confirmation was generated in time, but the UI processes it before an overdue timer tick.
+        Feed(41, Codec.Aac, delay: 25);
+        Tick(66);
+        check(kind == RecoveryEvent.ConfirmationTimeout && lateSuccesses == 0 && !engine.Pending &&
+            drops == 1 && reconnects == 1, "a 25-second-old AAC event cannot verify recovery or cause another disconnect");
+
+        engine = Create();
+        var verified = new List<ulong>();
+        engine.Recovered += verified.Add;
+        Feed(0);
+        Tick(4);
+        Tick(9);
+        Feed(10, Codec.Aac, id: 2);
+        check(engine.Active == 1 && verified.Count == 0,
+            "a second headset negotiating the target codec cannot confirm the first reconnect");
+        Feed(11, Codec.Aac, id: 2, target: Codec.Sbc);
+        engine.Offline(2);
+        check(kind == RecoveryEvent.Skipped && engine.Active == 1 && drops == 1 && reconnects == 1,
+            "another headset's fallback and disconnect cannot take over an active reconnect");
+        Feed(12, Codec.Aac);
+        Tick(40);
+        check(verified.SequenceEqual([1UL]) && !engine.Pending && drops == 1 && reconnects == 1,
+            "only the original headset verifies and the skipped fallback is never replayed");
+
         engine = Create();
         Feed(0);
         Tick(4);
@@ -118,6 +153,41 @@ internal static class RecoveryTests
         engine.Cancel("Preference changed");
         Tick(10);
         check(drops == 1 && reconnects == 1 && !engine.Pending, "cancel mid-retry restores audio");
+
+        // WF-C500: cancel after disconnect, then Windows restores AAC instead of the requested SBC.
+        engine = Create();
+        engine.Configure(new Preferences(Attempts: 1, ReconnectSeconds: 15));
+        Feed(0, Codec.Aac, target: Codec.Sbc);
+        Tick(4);
+        engine.Cancel("Recovery canceled", At(10));
+        Feed(10, Codec.Aac, target: Codec.Sbc, delay: 2);
+        Tick(16);
+        check(!engine.Pending && drops == 1 && reconnects == 1,
+            "restoring AAC after cancellation cannot immediately disconnect the earbuds again");
+        Feed(17, Codec.Aac, target: Codec.Sbc);
+        check(!engine.Pending, "duplicate restored fallbacks remain suppressed");
+        Feed(18, id: 2);
+        check(engine.Active == 2, "cancellation leaves another headset eligible");
+        engine.Cancel("Recovery canceled", At(19));
+        Feed(31, Codec.Aac, target: Codec.Sbc, delay: 2);
+        check(!engine.Pending, "a queued event from the canceled reconnect cannot restart it after expiry");
+        Feed(34, Codec.Aac, target: Codec.Sbc);
+        check(engine.Active == 1, "a fresh fallback after the confirmation window remains eligible");
+
+        engine = Create();
+        Feed(0);
+        Tick(4);
+        Tick(9);
+        engine.Cancel("Recovery canceled", At(10));
+        Feed(11);
+        check(!engine.Pending && reconnects == 1, "cancel during verification suppresses the returning fallback");
+        engine.RequestRetry(1, Codec.Aac, At(12));
+        Tick(16);
+        Tick(21);
+        Feed(22, Codec.Aac);
+        check(kind == RecoveryEvent.Verified && drops == 2 && reconnects == 2,
+            "an explicit retry after cancellation can still verify normally");
+
         engine = Create();
         Feed(0);
         Tick(25);

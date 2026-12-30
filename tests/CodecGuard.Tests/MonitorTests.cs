@@ -50,5 +50,39 @@ internal static class MonitorTests
             report.Contains("Trace connection lost") && report.Contains("Monitoring resumed") &&
             report.Contains("Negotiated AAC at 48000 Hz") && !report.Contains("Simulated pipe closure"),
             "monitor reports trace restoration and resume without free-form helper errors");
+
+        CheckSharedNames(check);
+    }
+
+    private static void CheckSharedNames(Action<bool, string> check)
+    {
+        using var app = new MonitorContext(demo: true);
+        var first = new Headphones(0x00112233A001, "Headphones", true);
+        var second = new Headphones(0x00112233B002, "Headphones", false);
+        app.ApplyInventory([first, second]);
+        app.TraceReady();
+        var a = app.Devices[first.Address];
+        var b = app.Devices[second.Address];
+        check(a.DeviceName.EndsWith("A001") && b.DeviceName.EndsWith("B002"),
+            "identically named headsets have distinct address suffixes");
+        a.Choose(Codec.Aac);
+        var at = DateTimeOffset.Now;
+        app.LiveSample(new(first.Address, Codec.Aac, 48000, at));
+        // Windows can report the codec before discovery marks the second headset online.
+        app.LiveSample(new(second.Address, Codec.Sbc, 44100, at));
+        check(b.Latest == null && a.Latest?.Codec == Codec.Aac,
+            "a negotiation pending discovery cannot replace the other headset's codec");
+        second = second with { Connected = true };
+        app.ApplyInventory([second, first]);
+        check(a.Latest?.Codec == Codec.Aac && b.Latest?.Codec == Codec.Sbc &&
+            a.Preferred == Codec.Aac && b.Preferred == Codec.Unknown,
+            "reordered discovery preserves separate codecs and preferences for duplicate names");
+        app.ApplyInventory([first with { Connected = false }, second]);
+        check(a.Latest == null && b.Latest?.Codec == Codec.Sbc,
+            "disconnect clears only the affected headset's negotiation");
+        app.ApplyInventory([second]);
+        check(app.Devices.Count == 1 && app.Devices[second.Address] == b &&
+            b.DeviceName == second.Name && b.Latest?.Codec == Codec.Sbc,
+            "unpairing a namesake removes the suffix without resetting the remaining headset");
     }
 }

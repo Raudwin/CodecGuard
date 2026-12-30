@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')]
-    [string]$Version = '0.1.0-beta.12',
+    [string]$Version = '0.1.0-beta.13',
     [string]$Compiler,
     [switch]$TestPackage
 )

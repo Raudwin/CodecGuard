@@ -25,6 +25,8 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
     private enum Phase { Waiting, Disconnected, ReconnectRetry, Verifying }
     private readonly Dictionary<ulong, DateTimeOffset> cooldown = [];
     private readonly Dictionary<ulong, DateTimeOffset> last = [];
+    private const int ConfirmationSeconds = 22;
+    private readonly Dictionary<ulong, DateTimeOffset> canceledUntil = [];
     private Phase phase;
     private Action? restore;
     private DateTimeOffset due, requested;
@@ -95,6 +97,13 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
             return;
         }
         if (Pending && phase != Phase.Verifying) return;
+        // A canceled reconnect can still deliver a fallback. Use event time so queued
+        // samples cannot restart recovery. An explicit retry has its own confirmation.
+        if (!Pending && sample.At < canceledUntil.GetValueOrDefault(id))
+        {
+            report(id, RecoveryEvent.Skipped, "Retry skipped after cancellation");
+            return;
+        }
         Schedule(id, preferred, now);
     }
 
@@ -179,7 +188,7 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
         }
         restore = null;
         phase = Phase.Verifying;
-        due = now.AddSeconds(22);
+        due = now.AddSeconds(ConfirmationSeconds);
         report(id, RecoveryEvent.ReconnectRequested, "Reconnect requested · Waiting for codec confirmation");
     }
 
@@ -221,13 +230,22 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
         // Never abandon a disconnect we initiated, even on exit or cancellation.
         if (restore != null)
         {
-            try { restore(); reason += " · Reconnect requested"; }
+            try
+            {
+                restore();
+                canceledUntil[Active!.Value] = (now ?? DateTimeOffset.Now).AddSeconds(ConfirmationSeconds);
+                reason += " · Reconnect requested";
+            }
             catch (Exception ex)
             {
                 Fail(now ?? DateTimeOffset.Now, RecoveryEvent.ReconnectFailed,
                     reason + " · Reconnect failed, check Bluetooth settings", ex.HResult);
                 return;
             }
+        }
+        else if (phase == Phase.Verifying)
+        {
+            canceledUntil[Active!.Value] = due;
         }
         Finish(RecoveryEvent.Canceled, reason);
     }

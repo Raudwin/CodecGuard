@@ -20,6 +20,41 @@ The dashboard and device page offered **Open Bluetooth settings**. After power-o
 
 At cooldown expiry, **Reconnect for AAC** became available again without interrupting the SBC connection. With the original five-second reconnect delay restored, one manual retry verified AAC at 48 kHz.
 
+## Two headsets on one adapter
+
+Beta 12 ran on Windows 11 build 26300 with a MediaTek USB adapter (13D3:3622, driver 1.1042.0.499) and Windows A2DP driver 10.0.26100.10068. The read-only probe resolved a unique active A2DP endpoint and opened its control interface for each connected headset. It issued no Bluetooth commands.
+
+| Headset | Mode | Before placing the WF-C500 in its case | In the case | After removal |
+|---|---|---|---|---|
+| soundcore Q20i | Automatic, prefer AAC | AAC at 48 kHz | AAC at 48 kHz | AAC at 48 kHz |
+| WF-C500 | Monitor only | AAC at 48 kHz | Offline, codec cleared | Fresh AAC at 48 kHz |
+
+Activity recorded no retry or Q20i disconnect during the WF-C500 cycle. This run tested monitoring and device isolation. It did not test WF-C500 recovery or simultaneous playback.
+
+### WF-C500 event timing
+
+Across five WF-C500 connections, Diagnostics recorded 3.7, 27.4, 3.8, 3.9 and 3.8 seconds from the connection entry to the codec entry. On the slow run, the Windows AAC event timestamp was about two seconds after the connection entry. The remaining 25 seconds elapsed before Activity logged that event. No trace interruption appeared in the timeline.
+
+In the final two runs, the other paired source had Bluetooth off. One run had Activity open and one had the dashboard open. In both runs the helper wrote a 24-byte record in the same second that Activity logged AAC, about two seconds after the Windows timestamp. The original run lacked a helper write measurement, so the cause of the delay remains unknown. The dashboard can display late observations. Recovery ignores events more than ten seconds old.
+
+### WF-C500 recovery and cancellation
+
+In a separate beta 12 test, the WF-C500 had one working earbud. A temporary SBC preference, one attempt per cycle and a 15-second reconnect delay let us test cancellation while the Q20i stayed connected. A fresh AAC negotiation triggered an automatic disconnect after the four-second grace period.
+
+Canceling six seconds into the reconnect delay immediately requested restoration. The WF-C500 endpoint returned within about a second. Windows selected AAC again. In beta 12, this event started a new cycle that disconnected the earbuds again about six seconds after cancellation. That cycle completed a reconnect, observed AAC at 48 kHz and entered cooldown at the retry limit. The Q20i retained its original active A2DP endpoint in all 490 samples over 130 seconds. The longest interval between samples was 396 ms. We did not measure uninterrupted playback.
+
+The source fix suppresses automatic retries triggered by fallback events from the canceled reconnect's confirmation window. A simulated replay reproduced the second disconnect before the fix and passed afterward. The fix still needs a hardware retest.
+
+### Repeating the two-headset check
+
+To repeat the check, pause playback and leave the second headset in **Monitor only**. Run the following from the repository root with both devices connected, with only the first connected, and again after reconnecting the second.
+
+~~~powershell
+dotnet run --project tests/CodecGuard.Tests -c Release -- --discover --probe
+~~~
+
+Check both device rows and compare **Last observed** with the corresponding Activity entry. Record the adapter model and driver versions from Diagnostics, along with any delay. Keep device names, addresses and raw traces private when sharing results.
+
 ## Monitoring reliability
 
 The tray retries a failed helper connection or stopped device watcher after 3, 6, 15, 30, 60 and 120 seconds, then every five minutes. Each has an independent timer that stops when monitoring is healthy. After one minute of stable operation the next failure starts at three seconds again. **Refresh** can retry sooner. These delays are separate from the per-device Bluetooth reconnect limit.

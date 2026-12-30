@@ -95,7 +95,7 @@ By default, CodecGuard waits five seconds before requesting a [Windows reconnect
 - **The headphones are still offline.** Open **Bluetooth settings** from the warning on the dashboard or device page and reconnect manually. Recovery notifications also cover failed reconnects and timeouts when enabled.
 - **Retries are paused.** The device page shows when the cooldown ends (three minutes by default). Other devices remain eligible. The end of a cooldown never triggers a disconnect on its own.
 
-If you cancel or exit after the disconnect and before the first reconnect request, CodecGuard immediately attempts to restore audio. Canceling during the delay after a rejected request stops the extra request. A fresh negotiation during that delay also cancels it. Only a fresh preferred codec event after an accepted request can trigger automatic exit.
+If you cancel or exit after the disconnect and before the first reconnect request, CodecGuard immediately attempts to restore audio. If you cancel after the disconnect, a fallback event from that headset during the reconnect request's 22-second confirmation window cannot start another automatic retry. You can still retry manually. Canceling during the delay after a rejected request stops the extra request. A fresh negotiation during that delay also cancels it. Only a fresh preferred codec event after an accepted request can trigger automatic exit.
 
 Demo, benchmarks and recording replay cannot issue Bluetooth control commands. In a live test with the separate trace helper, a soundcore Q20i negotiated SBC at 44.1 kHz and recovered to AAC at 48 kHz on the first retry. See [monitoring reliability](docs/tracing.md#monitoring-reliability) for the separate helper restart test.
 
@@ -161,7 +161,7 @@ Optional ETL paths after **--benchmark** preload recorded negotiations when live
 3. Validate reconnect rejection and timeout handling on physical adapters that exhibit those failures.
 4. Collect anonymized compatibility results before enabling additional codec families.
 
-The initial validation hardware is one soundcore Q20i. Simultaneous playback devices are tested in simulation.
+On one MediaTek adapter, CodecGuard tracked a soundcore Q20i and WF-C500 [connected at the same time](docs/tracing.md#two-headsets-on-one-adapter). Both negotiated AAC at 48 kHz. The Q20i recovered from SBC to AAC. In a separate [WF-C500 cancellation test](docs/tracing.md#wf-c500-recovery-and-cancellation), Windows kept AAC despite a temporary SBC preference. Simultaneous playback remains unverified.
 
 ## License
 
