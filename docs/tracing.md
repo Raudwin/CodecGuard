@@ -43,7 +43,11 @@ In a separate beta 12 test, the WF-C500 had one working earbud. A temporary SBC 
 
 Canceling six seconds into the reconnect delay immediately requested restoration. The WF-C500 endpoint returned within about a second. Windows selected AAC again. In beta 12, this event started a new cycle that disconnected the earbuds again about six seconds after cancellation. That cycle completed a reconnect, observed AAC at 48 kHz and entered cooldown at the retry limit. The Q20i retained its original active A2DP endpoint in all 490 samples over 130 seconds. The longest interval between samples was 396 ms. We did not measure uninterrupted playback.
 
-The source fix suppresses automatic retries triggered by fallback events from the canceled reconnect's confirmation window. A simulated replay reproduced the second disconnect before the fix and passed afterward. The fix still needs a hardware retest.
+Beta 13 suppresses automatic retries triggered by fallback events from the canceled reconnect's confirmation window. A simulated replay reproduced the second disconnect before the fix and passed afterward.
+
+On installed beta 13 (revision `7adfdc1`), we repeated the test with the same settings. We canceled about five seconds into the 15-second delay. The WF-C500 endpoint returned within about a second. Windows negotiated AAC at 48 kHz and Activity recorded **Retry skipped after cancellation**. The manual reconnect button remained available. There was no second disconnect during the 22-second confirmation window or after it expired. We restored **Monitor only** after observing the result for 38 seconds.
+
+The Q20i retained its original active A2DP endpoint in all 400 samples over 105 seconds. The longest interval between samples was 271 ms. This checks endpoint availability while playback was paused.
 
 ### Repeating the two-headset check
 
