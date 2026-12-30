@@ -42,6 +42,12 @@ internal static class DashboardTests
             Items().First(c => c.AccessibleName == name && c.TabStop).PerformClick();
             Application.DoEvents();
         }
+        void Key(Control input, Keys key)
+        {
+            var message = Message.Create(input.Handle, 0x100, (IntPtr)key, IntPtr.Zero);
+            input.PreProcessMessage(ref message);
+            Application.DoEvents();
+        }
 
         check(Items().Any(c => c.AccessibleName!.StartsWith("Demo 1, Connected")), "dashboard shows demo devices");
         Click("Devices");
@@ -88,11 +94,47 @@ internal static class DashboardTests
         check(form.GetChildAtPoint(new Point(picker.Left + 8, picker.Top + 8)) == picker &&
             form.ClientRectangle.Contains(picker.Bounds), "picker is on top and inside the window");
         Snapshot(picker, "picker");
-        Click("17 min");
+        check(picker.Controls.Cast<Surface>().Select(c => c.AccessibleName)
+            .SequenceEqual(["1 min", "3 min, selected", "5 min", "10 min", "Custom"]),
+            "cooldown uses the original presets and Custom");
+        Click("Custom");
+        var editor = picker.Controls.OfType<TextBox>().Single();
+        check(editor.Focused && editor.SelectedText == "3" && picker.Source.Width > picker.Width,
+            "custom replaces choices with a focused inline field");
+        editor.Text = "17";
+        Snapshot(picker, "custom");
+        foreach (var invalid in new[] { "", "-1", "3.5", "abc", "0", "31", "99999999999" })
+        {
+            editor.Text = invalid;
+            Key(editor, Keys.Enter);
+            check(demo.Settings.CooldownMinutes == 3 && !picker.IsDisposed &&
+                !picker.Controls.OfType<Surface>().Single(c => c.AccessibleName == "Apply").Enabled,
+                "custom rejects invalid input without saving");
+        }
+        editor.Text = "17";
+        Key(editor, Keys.Enter);
         form.RequestUpdate();
         Application.DoEvents();
         check(demo.Settings.CooldownMinutes == 17 && !form.Controls.OfType<ValuePicker>().Any(),
-            "choose an intermediate value and dismiss");
+            "Enter saves custom minutes and dismisses");
+        Click("Cooldown after failure, 17 min");
+        Click("Custom, selected");
+        editor = form.Controls.OfType<ValuePicker>().Single().Controls.OfType<TextBox>().Single();
+        editor.Text = "8";
+        Key(editor, Keys.Escape);
+        check(!form.Controls.OfType<ValuePicker>().Any() && demo.Settings.CooldownMinutes == 17,
+            "Escape retains the previous custom value");
+        Click("Wait before disconnecting, 4 s");
+        Click("Custom");
+        editor = form.Controls.OfType<ValuePicker>().Single().Controls.OfType<TextBox>().Single();
+        editor.Text = "13";
+        Click("Apply");
+        check(demo.Settings.GraceSeconds == 13, "checkmark applies a custom delay");
+        form.RequestUpdate();
+        Application.DoEvents();
+        Click("Wait before disconnecting, 13 s");
+        Click("4 s");
+        check(demo.Settings.GraceSeconds == 4, "preset restores the default delay");
         form.ClientSize = new Size(1600, 860);
         Application.DoEvents();
         check(toggle.Right < Items().Single(c => c.AccessibleName == "Maximum attempts, 2").Left,
@@ -110,6 +152,21 @@ internal static class DashboardTests
         Application.DoEvents();
         check(scroll.Offset == scroll.Maximum, "settings change preserves scrolling");
         Snapshot(form, "scrolled");
+        Click("About");
+        check(Items().Any(c => c.AccessibleName!.StartsWith("CodecGuard, Version " + Dashboard.Build.Split('+')[0])) &&
+            Items().Any(c => c.AccessibleName == "Monitoring, Simulation") &&
+            Items().Any(c => c.AccessibleName == "Recovery, Disabled in simulation"),
+            "About shows the running build and monitoring status");
+        check(Items().Any(c => c.AccessibleDescription == "https://github.com/Raudwin/CodecGuard" && c.TabStop) &&
+            Items().Any(c => c.AccessibleName == "CodecGuard license, No project license specified") &&
+            Items().Any(c => c.AccessibleName == "Bluetooth Audio Switch, MIT license" &&
+                             File.Exists(c.AccessibleDescription) && c.TabStop),
+            "About links to the repository and separates the third-party license");
+        Snapshot(form, "about-small");
+        form.ClientSize = new Size(910, 685);
+        Application.DoEvents();
+        Snapshot(form, "about");
+        Click("Settings");
         foreach (bool dark in new[] { true, false })
         {
             using var dialog = new RecoveryPrompt("soundcore Q20i", Codec.Aac, new(Attempts: 5), new Palette(dark))

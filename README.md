@@ -25,7 +25,8 @@ See the [installer guide](installer/README.md) to build the unsigned beta from s
 - **Dashboard** shows a connected device, its last observed codec and recent events. The waveform is decorative. CodecGuard does not read audio samples.
 - **Devices** lists paired headphones. Select one to change preferences. The tray and dashboard share the same selection.
 - **Activity** keeps the last 100 connection, negotiation and preference events in memory. Clear them at any time or exit to discard them.
-- **Settings** controls automatic exit, sign-in startup, optional notifications, retry timing and appearance. Hover over a control for help. Click a timing row again or press Escape to dismiss its picker. The default theme follows Windows. The override is stored in %LOCALAPPDATA%\CodecGuard\appearance.txt.
+- **Settings** controls automatic exit, sign-in startup, optional notifications, retry timing and appearance. Hover over a control for help. Select a preset or choose **Custom** to type a whole number. Press Enter or click the checkmark to save. Press Escape to cancel. The default theme follows Windows. The override is stored in %LOCALAPPDATA%\CodecGuard\appearance.txt.
+- **About** shows the running version, revision, architecture, monitoring status and recovery mode. It links to the repository and the bundled Bluetooth Audio Switch license.
 
 Close the window to release the dashboard and continue monitoring. Left-click the shield in the notification area or launch CodecGuard again to reopen it. Right-click for quick actions or **Exit**. Pass **--tray** for a silent launch, including when CodecGuard is already running. The dashboard shares the tray process and uses no animation or polling timers.
 
@@ -81,12 +82,12 @@ Demo, benchmarks and recording replay cannot issue Bluetooth control commands. I
 
 Global options are stored in %LOCALAPPDATA%\CodecGuard\settings.json. Recovery timing is shared across devices. A retry already in progress locks these settings until the attempt completes or is canceled.
 
-| Setting | Default | Choices |
-|---|---|---|
-| Maximum attempts | 2 | 1–5 |
-| Delay before disconnecting | 4 seconds | 2–15 seconds |
-| Reconnect delay | 5 seconds | 3–15 seconds |
-| Cooldown after failure | 3 minutes | 1–30 minutes |
+| Setting | Default | Presets | Custom range |
+|---|---|---|---|
+| Maximum attempts | 2 | 1, 2 | 1–5 |
+| Delay before disconnecting | 4 seconds | 2, 4, 8 | 2–15 seconds |
+| Reconnect delay | 5 seconds | 3, 5, 8 | 3–15 seconds |
+| Cooldown after failure | 3 minutes | 1, 3, 5, 10 | 1–30 minutes |
 
 The app saves explicit choices under %LOCALAPPDATA%\CodecGuard\profiles.json using a hash of the Bluetooth address. A rename keeps the preference. A new Bluetooth address gets a separate profile. Unpairing removes the tray entry but retains the preference for future pairing. No audio, names, raw addresses or event history are saved by CodecGuard. Demo mode never reads or writes real profiles.
 

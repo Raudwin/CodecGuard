@@ -3,9 +3,9 @@ using CodecGuard.Core;
 
 namespace CodecGuard.Tray;
 
-internal enum Page { Dashboard, Devices, Activity, Settings }
+internal enum Page { Dashboard, Devices, Activity, Settings, About }
 
-internal sealed class Dashboard : Form, IStyledWindow
+internal sealed partial class Dashboard : Form, IStyledWindow
 {
     private readonly MonitorContext app;
     private readonly Panel rail = new();
@@ -107,6 +107,7 @@ internal sealed class Dashboard : Form, IStyledWindow
         if (restoreFocus && old.Source.CanFocus) old.Source.Focus();
         old.Source.Invalidate();
         old.Dispose();
+        tips.Active = true;
     }
 
     protected override void OnMouseWheel(MouseEventArgs e)
@@ -153,10 +154,11 @@ internal sealed class Dashboard : Form, IStyledWindow
             c.G.DrawIcon(AppMark.Icon, c.Rect(4, 6, 32, 32));
             c.Text("CodecGuard", 45, 0, c.W - 45, c.H, 18, c.P.Ink, true);
         });
-        string[] glyphs = ["\uE80F", "\uE7F6", "\uE81C", "\uE713"];
+        string[] glyphs = ["\uE80F", "\uE7F6", "\uE81C", "\uE713", "\uE946"];
         foreach (var target in Enum.GetValues<Page>())
         {
-            Add(rail, target.ToString(), 10, 87 + (int)target * 48, RailWidth - 20, 42, c =>
+            int top = target == Page.About ? (int)(rail.Height * 96d / DeviceDpi) - 58 : 87 + (int)target * 48;
+            var button = Add(rail, target.ToString(), 10, top, RailWidth - 20, 42, c =>
             {
                 bool active = target == page;
                 if (active || c.Hot) c.Box(0, 0, c.W, c.H, 7, active ? c.P.Tint : c.P.Card);
@@ -164,16 +166,12 @@ internal sealed class Dashboard : Form, IStyledWindow
                 c.Symbol(glyphs[(int)target], 9, 5, 32, 17, active ? c.P.Accent : c.P.Ink);
                 c.Text(target.ToString(), 48, 0, c.W - 52, c.H, 14, c.P.Ink, active);
             }, () => Navigate(target));
-        }
-        var mode = Add(rail, app.Mode, 12,
-            (int)(rail.Height * 96d / DeviceDpi) - 70, RailWidth - 24, 52, c =>
+            if (target == Page.About)
             {
-                c.Symbol("\uE946", 2, 0, 32, 15, c.P.Muted);
-                c.Text(app.Mode, 37, 0, c.W - 38, 32, 13, c.P.Muted, true);
-                c.Text(app.ModeDetail, 10, 28, c.W - 12, 21, 12, c.P.Muted);
-            });
-        Hint(mode, "Closing the dashboard keeps monitoring active. Choose Exit in the tray to quit.");
-        mode.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+                button.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+                Hint(button, "Build, monitoring status, licenses and repository");
+            }
+        }
         rail.ResumeLayout();
         RenderPage();
     }
@@ -318,6 +316,7 @@ internal sealed class Dashboard : Form, IStyledWindow
                 case Page.Devices: DevicePage(); break;
                 case Page.Activity: History(); break;
                 case Page.Settings: Settings(); break;
+                case Page.About: About(); break;
             }
             while (body.Controls.Count > used)
             {
@@ -529,7 +528,8 @@ internal sealed class Dashboard : Form, IStyledWindow
         }, available ? toggle : null, 5, tip);
     }
 
-    private void Pick(string name, int current, int min, int max, string unit, Action<int> save, string tip)
+    private void Pick(string name, int current, int[] presets, int defaultValue, int min, int max,
+        string unit, Action<int> save, string tip)
     {
         Surface? row = null;
         row = Row($"{name}, {current}{unit}", 46, c =>
@@ -544,8 +544,8 @@ internal sealed class Dashboard : Form, IStyledWindow
             ClosePicker(false);
             if (closing || app.Recovering) return;
             Reveal(row!);
-            tips.Hide(row!);
-            picker = new ValuePicker(this, row!, min, max, current, unit, save);
+            tips.Active = false;
+            picker = new ValuePicker(this, row!, presets, defaultValue, min, max, current, unit, save);
             row!.Invalidate();
         }, 5, tip);
     }
@@ -554,6 +554,7 @@ internal sealed class Dashboard : Form, IStyledWindow
     {
         Header("Settings", "Exit CodecGuard", app.ExitThread);
         var settings = app.Settings;
+        var defaults = new Preferences();
         Columns(() =>
         {
             Section("Startup and exit");
@@ -575,13 +576,16 @@ internal sealed class Dashboard : Form, IStyledWindow
         {
             Section("Automatic recovery", "Shared by devices with recovery enabled. Microphone use blocks retries for another 15 seconds after capture ends.");
             if (app.Recovering) Note("Recovery settings are locked during a retry.");
-            Pick("Maximum attempts", settings.Attempts, 1, Preferences.MaxAttempts, "",
+            Pick("Maximum attempts", settings.Attempts, [1, 2], defaults.Attempts, 1, Preferences.MaxAttempts, "",
                 v => app.UpdateSettings(settings with { Attempts = v }), "Stop after this many unsuccessful reconnect attempts.");
-            Pick("Wait before disconnecting", settings.GraceSeconds, Preferences.MinGrace, Preferences.MaxDelay, " s",
+            Pick("Wait before disconnecting", settings.GraceSeconds, [2, 4, 8], defaults.GraceSeconds,
+                Preferences.MinGrace, Preferences.MaxDelay, " s",
                 v => app.UpdateSettings(settings with { GraceSeconds = v }), "Time to cancel a retry before Bluetooth audio disconnects.");
-            Pick("Wait before reconnecting", settings.ReconnectSeconds, Preferences.MinReconnect, Preferences.MaxDelay, " s",
+            Pick("Wait before reconnecting", settings.ReconnectSeconds, [3, 5, 8], defaults.ReconnectSeconds,
+                Preferences.MinReconnect, Preferences.MaxDelay, " s",
                 v => app.UpdateSettings(settings with { ReconnectSeconds = v }), "How long to leave the audio connection closed before requesting a reconnect.");
-            Pick("Cooldown after failure", settings.CooldownMinutes, 1, Preferences.MaxCooldown, " min",
+            Pick("Cooldown after failure", settings.CooldownMinutes, [1, 3, 5, 10], defaults.CooldownMinutes,
+                1, Preferences.MaxCooldown, " min",
                 v => app.UpdateSettings(settings with { CooldownMinutes = v }), "Block retries for this device after a failed recovery.");
             if (app.Recovering) Command("Cancel retry", () => app.StopRecovery("Recovery canceled"));
             Section("Monitoring");
