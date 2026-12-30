@@ -202,6 +202,46 @@ internal static class DashboardTests
         Application.DoEvents();
         CheckProjectLinks();
         Snapshot(form, "about");
+        Click("Diagnostics");
+        string PreviewText() => string.Join("\r\n\r\n", Items().Select(c => c.AccessibleName!)
+            .Where(s => s.Contains("\r\n"))) + "\r\n";
+        var snapshot = PreviewText();
+        check(snapshot == DiagnosticReport.Capture(demo).Text && snapshot.Contains("Simulation") &&
+            Items().Any(c => c.AccessibleName == "Save as text…" && c.TabStop),
+            "About opens a complete diagnostic preview before saving");
+        Snapshot(form, "diagnostics");
+        scroll.MoveTo(scroll.Maximum);
+        Snapshot(form, "diagnostics-bottom");
+        demo.AddSample(new(1, Codec.Sbc, 32000, DateTimeOffset.Now.AddSeconds(5)));
+        form.RequestUpdate();
+        Application.DoEvents();
+        check(PreviewText() == snapshot && !snapshot.Contains("32000"), "events cannot silently change the preview");
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try
+        {
+            form.ExportPreview(() => null);
+            check(!File.Exists(path) && PreviewText() == snapshot, "canceling export keeps the preview");
+            form.ExportPreview(() => Path.Combine(path, "missing.txt"));
+            Application.DoEvents();
+            check(Items().Any(c => c.AccessibleName!.StartsWith("Couldn’t save")) && PreviewText() == snapshot,
+                "failed export offers a retry without showing paths or raw errors");
+            form.ExportPreview(() => path);
+            Application.DoEvents();
+            check(Items().Any(c => c.AccessibleName == "Report saved.") &&
+                File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(snapshot)),
+                "export writes only the exact preview in UTF-8 after live changes");
+            form.ExportPreview(() => { form.Navigate(Page.Diagnostics); return path; });
+            Application.DoEvents();
+            check(File.ReadAllText(path) == snapshot, "changing preview during file selection cancels export");
+            Click("Refresh preview");
+            check(PreviewText().Contains("32000") && !Items().Any(c => c.AccessibleName == "Report saved."),
+                "refresh explicitly takes a new snapshot");
+        }
+        finally { File.Delete(path); }
+        Click("Back");
+        bool prompted = false;
+        form.ExportPreview(() => { prompted = true; return path; });
+        check(!prompted && Items().Any(c => c.AccessibleName == "Credits"), "leaving diagnostics discards the snapshot");
         Click("Settings");
         foreach (bool dark in new[] { true, false })
         {
@@ -238,6 +278,14 @@ internal static class DashboardTests
         Application.DoEvents();
         check(!form.Colors.Dark, "light mode");
         Snapshot(form, "light");
+        Click("Diagnostics");
+        form.Size = form.MinimumSize;
+        Application.DoEvents();
+        Snapshot(form, "diagnostics-light-small");
+        check(PreviewText() == DiagnosticReport.Capture(demo).Text, "light preview keeps all sections at minimum size");
+        Click("Back");
+        check(Items().Any(c => c.AccessibleName == "Quick start"), "diagnostics returns to Settings when opened there");
+        form.ClientSize = new Size(910, 685);
         form.Navigate(Page.Devices, demo.Devices[1]);
         Application.DoEvents();
         Snapshot(form, "device");

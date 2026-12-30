@@ -57,6 +57,11 @@ internal sealed class MonitorContext : ApplicationContext
     public bool StartupEnabled { get; private set; }
     public bool TraceAvailable { get; private set; }
     public IReadOnlyList<ActivityEntry> Activity => activity;
+    internal bool InventoryReady => inventoryReady;
+    internal bool DiscoveryRetrying => discoveryRetry.Pending;
+    internal bool TraceRetrying => traceRetry.Pending;
+    internal bool Suspended => suspended;
+    internal bool RecoveryAllowed => allowRecovery;
     public Appearance Appearance { get; private set; }
 
     [DllImport("user32.dll")]
@@ -99,9 +104,9 @@ internal sealed class MonitorContext : ApplicationContext
         dashboard?.RequestUpdate();
     }
 
-    private void Log(DeviceMenu? device, string message)
+    private void Log(DeviceMenu? device, string message, RecoveryEvent? recoveryEvent = null)
     {
-        activity.Insert(0, new(DateTimeOffset.Now, device?.DeviceName ?? "CodecGuard", message));
+        activity.Insert(0, new(DateTimeOffset.Now, device?.DeviceName ?? "CodecGuard", message, recoveryEvent));
         if (activity.Count > 100) activity.RemoveAt(100);
         dashboard?.RequestUpdate();
     }
@@ -273,7 +278,7 @@ internal sealed class MonitorContext : ApplicationContext
         if (LegacyActive)
         {
             StopRecovery("AAC Guard is running");
-            OnRecoveryStatus(sample.Device, "Recovery paused while AAC Guard is running");
+            OnRecoveryStatus(sample.Device, RecoveryEvent.Skipped, "Recovery paused while AAC Guard is running");
             return;
         }
         recovery.Observe(sample, item.Preferred, DateTimeOffset.Now);
@@ -296,7 +301,7 @@ internal sealed class MonitorContext : ApplicationContext
     {
         if (!CanRetry(device)) return;
         UpdateLegacy();
-        if (LegacyActive) OnRecoveryStatus(device.Address, "Recovery paused while AAC Guard is running");
+        if (LegacyActive) OnRecoveryStatus(device.Address, RecoveryEvent.Skipped, "Recovery paused while AAC Guard is running");
         else recovery.RequestRetry(device.Address, device.Preferred, DateTimeOffset.Now);
         SyncRecovery();
     }
@@ -342,12 +347,12 @@ internal sealed class MonitorContext : ApplicationContext
         dashboard?.RequestUpdate();
     }
 
-    private void OnRecoveryStatus(ulong address, string message)
+    private void OnRecoveryStatus(ulong address, RecoveryEvent kind, string message)
     {
         if (!devices.TryGetValue(address, out var item)) return;
         item.Report(message);
-        Log(item, message);
-        if (Settings.Notify && recovery.Pending && message.StartsWith("Retry ", StringComparison.Ordinal))
+        Log(item, message, kind);
+        if (Settings.Notify && recovery.Pending && kind == RecoveryEvent.Scheduled)
             tray.ShowBalloonTip(3000, "CodecGuard", message, ToolTipIcon.Info);
     }
 
@@ -552,4 +557,4 @@ internal sealed class MonitorContext : ApplicationContext
     }
 }
 
-internal sealed record ActivityEntry(DateTimeOffset Time, string Device, string Message);
+internal sealed record ActivityEntry(DateTimeOffset Time, string Device, string Message, RecoveryEvent? RecoveryEvent = null);

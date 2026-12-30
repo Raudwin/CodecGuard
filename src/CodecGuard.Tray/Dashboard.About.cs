@@ -14,7 +14,7 @@ internal sealed partial class Dashboard
 
     private void About()
     {
-        Header("About");
+        Header("About", "Diagnostics", () => Navigate(Page.Diagnostics));
         string[] version = Build.Split('+', 2);
         string revision = version.Length > 1 ? $"   ·   {version[1][..Math.Min(8, version[1].Length)]}" : "";
         string summary = $"Version {version[0]}{revision}   ·   {RuntimeInformation.ProcessArchitecture}";

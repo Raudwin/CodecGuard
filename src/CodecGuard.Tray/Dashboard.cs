@@ -3,7 +3,7 @@ using CodecGuard.Core;
 
 namespace CodecGuard.Tray;
 
-internal enum Page { Dashboard, Devices, Activity, Settings, About, QuickStart }
+internal enum Page { Dashboard, Devices, Activity, Settings, About, QuickStart, Diagnostics }
 
 internal sealed partial class Dashboard : Form, IStyledWindow
 {
@@ -160,11 +160,12 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         string[] glyphs = ["\uE80F", "\uE7F6", "\uE81C", "\uE713", "\uE946"];
         foreach (var target in Enum.GetValues<Page>())
         {
-            if (target == Page.QuickStart) continue;
+            if (target is Page.QuickStart or Page.Diagnostics) continue;
             int top = target == Page.About ? (int)(rail.Height * 96d / DeviceDpi) - 58 : 87 + (int)target * 48;
             var button = Add(rail, target.ToString(), 10, top, RailWidth - 20, 42, c =>
             {
-                bool active = target == page || (page == Page.QuickStart && target == Page.Dashboard);
+                bool active = target == page || (page == Page.QuickStart && target == Page.Dashboard) ||
+                    (page == Page.Diagnostics && target == diagnosticsOrigin);
                 if (active || c.Hot) c.Box(0, 0, c.W, c.H, 7, active ? c.P.Tint : c.P.Card);
                 if (active) c.Box(0, 10, 4, 22, 2, c.P.Accent);
                 c.Symbol(glyphs[(int)target], 9, 5, 32, 17, active ? c.P.Accent : c.P.Ink);
@@ -173,7 +174,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             if (target == Page.About)
             {
                 button.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
-                Hint(button, "Build, monitoring status, credits, licenses and repository");
+                Hint(button, "Build, monitoring status, diagnostics, credits, licenses and repository");
             }
         }
         rail.ResumeLayout();
@@ -199,6 +200,10 @@ internal sealed partial class Dashboard : Form, IStyledWindow
     internal void Navigate(Page destination, DeviceMenu? device = null)
     {
         ClosePicker(false);
+        if (destination == Page.Diagnostics && page != Page.Diagnostics)
+            diagnosticsOrigin = page == Page.Settings ? Page.Settings : Page.About;
+        preview = destination == Page.Diagnostics ? DiagnosticReport.Capture(app) : null;
+        exportSucceeded = null;
         page = destination;
         selected = device;
         resetScroll = true;
@@ -322,6 +327,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
                 case Page.Settings: Settings(); break;
                 case Page.About: About(); break;
                 case Page.QuickStart: GuidePage(); break;
+                case Page.Diagnostics: Diagnostics(); break;
             }
             while (body.Controls.Count > used)
             {
@@ -604,7 +610,8 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             Note(app.Demo ? "Simulation mode" : app.TraceStatus, !app.TraceAvailable && !app.Demo,
                 app.Demo ? "Sample devices and temporary preferences only." :
                 "Choose a device to enable automatic recovery. Closing this window keeps monitoring active.");
-            Command("Quick start", () => GuideGo(GuideStep.Find), "Walk through device setup and monitoring.");
+            Columns(() => Command("Quick start", () => GuideGo(GuideStep.Find), "Walk through device setup and monitoring."),
+                () => Command("Diagnostics", () => Navigate(Page.Diagnostics), "Preview a report before saving it as a text file."), 0, 8);
         }, 960);
     }
 

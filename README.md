@@ -36,6 +36,14 @@ This option is **off by default**. With it enabled, a fresh preferred codec even
 
 **Start silently at sign-in** controls the installed tray's per-user Windows Run entry. Turning off sign-in startup does not stop the current session. Notifications are optional and off by default. With automatic exit enabled, the application exits after verification without waiting for a success notification.
 
+## Export diagnostics
+
+Open **About → Diagnostics** or **Settings → Diagnostics**. Review the report and choose **Save as text…** to save a UTF-8 `.txt` file. The preview stays fixed while monitoring continues. **Refresh preview** takes a new snapshot. Leaving the page discards the preview. CodecGuard never uploads the file.
+
+The report includes the app and .NET versions, Windows build, process architecture, monitoring status, recovery settings, and each numbered device’s connection, last observed codec, standard sample rate and preference. It includes up to five recent recovery events from Activity as fixed descriptions. Device numbers are local to the preview and may change after a refresh.
+
+CodecGuard excludes names, Bluetooth addresses, profile hashes, paths, timestamps, microphone activity, raw logs and error messages. Review the technical details before sharing the file. The report can still reveal your software versions, settings and number of devices.
+
 ## Try two simulated headsets
 
 Use the .NET 10 SDK on Windows 11 with the desktop runtime.
@@ -89,7 +97,7 @@ Global options are stored in %LOCALAPPDATA%\CodecGuard\settings.json. Recovery t
 | Reconnect delay | 5 seconds | 3, 5, 8 | 3–15 seconds |
 | Cooldown after failure | 3 minutes | 1, 3, 5, 10 | 1–30 minutes |
 
-The app saves explicit choices under %LOCALAPPDATA%\CodecGuard\profiles.json using a hash of the Bluetooth address. A rename keeps the preference. A new Bluetooth address gets a separate profile. Unpairing removes the tray entry but retains the preference for future pairing. No audio, names, raw addresses or event history are saved by CodecGuard. Demo mode never reads or writes real profiles.
+The app saves explicit choices under %LOCALAPPDATA%\CodecGuard\profiles.json using a hash of the Bluetooth address. A rename keeps the preference. A new Bluetooth address gets a separate profile. Unpairing removes the tray entry but retains the preference for future pairing. CodecGuard keeps Activity in memory. An explicit diagnostics export saves only the fields described above. Demo mode never reads or writes real profiles.
 
 If profiles.json cannot be read, the tray starts in monitor-only mode with profile editing disabled. Invalid global options use safe defaults. Exit, back up the file and move it aside to start fresh. The app sends no telemetry.
 

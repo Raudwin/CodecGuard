@@ -9,6 +9,7 @@ internal static class RecoveryTests
         ulong lastDevice = 0;
         string message = "";
         bool deny = false, failRestore = false, capturing = false, captureError = false;
+        RecoveryEvent kind = default;
         RecoveryEngine Create()
         {
             drops = reconnects = 0;
@@ -24,7 +25,7 @@ internal static class RecoveryTests
                     reconnects++;
                     if (failRestore) throw new IOException();
                 };
-            }, (_, text) => message = text,
+            }, (_, status, text) => { kind = status; message = text; },
                 () => captureError ? throw new IOException() : capturing ? "A microphone is in use" : null);
         }
 
@@ -59,6 +60,7 @@ internal static class RecoveryTests
         Feed(33, Codec.Aac);
         Feed(34, Codec.Aac);
         check(successes == 1, "verified reconnect signals auto-exit exactly once");
+        check(kind == RecoveryEvent.Verified, "verified recovery emits its diagnostic category");
         check(!engine.Pending && message.Contains("verified"), "fresh preferred codec verifies success");
 
         engine = Create();
@@ -98,6 +100,7 @@ internal static class RecoveryTests
         Tick(4);
         Tick(9);
         Tick(31);
+        check(kind == RecoveryEvent.ConfirmationTimeout, "missing confirmation has a distinct diagnostic category");
         check(!engine.Pending && message.Contains("confirmation") && reconnects == 1, "missing confirmation stops retries");
         engine = Create();
         Feed(0);
@@ -159,6 +162,7 @@ internal static class RecoveryTests
         failRestore = true;
         Tick(9);
         Tick(40);
+        check(kind == RecoveryEvent.ReconnectFailed, "failed reconnect has a distinct diagnostic category");
         check(reconnects == 1 && !engine.Pending && message.Contains("failed"), "reconnect failure stops the cycle");
 
         engine = Create();
