@@ -172,10 +172,15 @@ internal static class DashboardTests
             Items().Any(c => c.AccessibleName == "Recovery, Disabled in simulation"),
             "About shows the running build and monitoring status");
         check(Items().Any(c => c.AccessibleDescription == "https://github.com/Raudwin/CodecGuard" && c.TabStop) &&
-            Items().Any(c => c.AccessibleName == "CodecGuard license, No project license specified") &&
-            Items().Any(c => c.AccessibleName == "Bluetooth Audio Switch, MIT license" &&
-                             File.Exists(c.AccessibleDescription) && c.TabStop),
-            "About links to the repository and separates the third-party license");
+            Items().Any(c => c.AccessibleName == "CodecGuard license, MIT license" && c.TabStop &&
+                File.ReadAllText(c.AccessibleDescription!).Contains("Copyright (c) 2026 Raudwin")),
+            "About links to CodecGuard and its MIT license");
+        check(Items().Any(c => c.AccessibleName == "Credits") &&
+            Items().Any(c => c.AccessibleName == "Bluetooth Audio Switch by Chris Poulter" && c.TabStop &&
+                c.AccessibleDescription == "https://github.com/chrispoulter/bluetooth-audio-switch") &&
+            Items().Any(c => c.AccessibleName == "Bluetooth Audio Switch, MIT license" && c.TabStop &&
+                File.ReadAllText(c.AccessibleDescription!).Contains("Copyright (c) 2026 Chris Poulter")),
+            "Credits links to Bluetooth Audio Switch and its original MIT notice");
         Snapshot(form, "about-small");
         form.ClientSize = new Size(910, 685);
         Application.DoEvents();

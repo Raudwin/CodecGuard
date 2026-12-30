@@ -1,6 +1,6 @@
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param([ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')][string]$Version = '0.1.0-beta.7')
+param([ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')][string]$Version = '0.1.0-beta.8')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'artifacts\installer'
@@ -58,6 +58,7 @@ function Assert-Installation([bool]$Startup, [bool]$Desktop = $false) {
         Assert-TestResult ($link.TargetPath -eq "$directory\CodecGuard.Tray.exe" -and !$link.Arguments) 'Wrong desktop target'
     }
     foreach ($path in "$directory\CodecGuard.Tray.exe","$directory\Trace\CodecGuard.Trace.exe",
+        "$directory\CodecGuard.LICENSE.txt","$directory\BluetoothAudioSwitch.LICENSE.txt",
         "$directory\Trace\amd64\KernelTraceControl.dll",$uninstall,$entry,$shortcut) {
         Assert-TestResult (Test-Path -LiteralPath $path) "Missing $path"
     }

@@ -26,7 +26,7 @@ See the [installer guide](installer/README.md) to build the unsigned beta from s
 - **Devices** lists paired headphones. Select one to change preferences. The tray and dashboard share the same selection.
 - **Activity** keeps the last 100 connection, negotiation and preference events in memory. Clear them at any time or exit to discard them.
 - **Settings** controls automatic exit, sign-in startup, optional notifications, retry timing and appearance. Hover over a control for help. Select a preset or choose **Custom** to type a whole number. Press Enter or click the checkmark to save. Press Escape to cancel. The default theme follows Windows. CodecGuard uses ClearType for the dashboard, recovery dialog and tooltips. The theme is stored in %LOCALAPPDATA%\CodecGuard\appearance.txt. Windows still draws native controls and the tray menu.
-- **About** shows the running version, revision, architecture, monitoring status and recovery mode. It links to the repository and the bundled Bluetooth Audio Switch license.
+- **About** shows the running version, revision, architecture, monitoring status and recovery mode. It links to the CodecGuard repository and MIT license. **Credits** links to Bluetooth Audio Switch and its original license.
 
 Close the window to release the dashboard and continue monitoring. Left-click the shield in the notification area or launch CodecGuard again to reopen it. Right-click for quick actions or **Exit**. Pass **--tray** for a silent launch, including when CodecGuard is already running. The dashboard shares the tray process and uses no animation or polling timers.
 
@@ -140,6 +140,14 @@ Optional ETL paths after **--benchmark** preload recorded negotiations when live
 
 The initial validation hardware is one soundcore Q20i. Simultaneous playback devices are tested in simulation.
 
-Core Audio interop adapts [bluetooth-audio-switch](https://github.com/chrispoulter/bluetooth-audio-switch) under its [MIT license](src/CodecGuard.Tray/BluetoothAudioSwitch.LICENSE.txt).
+## License
+
+CodecGuard is released under the [MIT license](LICENSE). Copyright © 2026 Raudwin.
+
+## Credits
+
+CodecGuard’s Windows Core Audio integration adapts code from [Bluetooth Audio Switch](https://github.com/chrispoulter/bluetooth-audio-switch) by Chris Poulter. Its [MIT license and copyright notice](src/CodecGuard.Tray/BluetoothAudioSwitch.LICENSE.txt) are included with the app.
+
+## References
 
 [Windows Bluetooth Classic audio](https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-classic-audio) · [ETW session permissions](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-starttracea)

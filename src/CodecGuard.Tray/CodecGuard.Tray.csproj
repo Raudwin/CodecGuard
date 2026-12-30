@@ -5,7 +5,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="BluetoothAudioSwitch.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../LICENSE" Link="CodecGuard.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="BluetoothAudioSwitch.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../Shared/PipePeer.cs" Link="PipePeer.cs" />
   </ItemGroup>
 

@@ -173,7 +173,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             if (target == Page.About)
             {
                 button.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
-                Hint(button, "Build, monitoring status, licenses and repository");
+                Hint(button, "Build, monitoring status, credits, licenses and repository");
             }
         }
         rail.ResumeLayout();

@@ -7,6 +7,7 @@ namespace CodecGuard.Tray;
 internal sealed partial class Dashboard
 {
     internal const string Repository = "https://github.com/Raudwin/CodecGuard";
+    private const string SwitchRepository = "https://github.com/chrispoulter/bluetooth-audio-switch";
     internal static readonly string Build = typeof(Dashboard).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(Dashboard).Assembly.GetName().Version?.ToString() ?? "Unknown";
@@ -36,9 +37,30 @@ internal sealed partial class Dashboard
         {
             Section("Project");
             Detail("Repository", "Raudwin/CodecGuard", Repository);
-            Detail("CodecGuard license", "No project license specified");
-            Detail("Bluetooth Audio Switch", "MIT license", Path.Combine(AppContext.BaseDirectory, "BluetoothAudioSwitch.LICENSE.txt"));
+            Detail("CodecGuard license", "MIT license", Path.Combine(AppContext.BaseDirectory, "CodecGuard.LICENSE.txt"));
+            Section("Credits");
+            BluetoothAudioSwitchCredit();
         }, 940);
+    }
+
+    private void BluetoothAudioSwitchCredit()
+    {
+        const int noticeWidth = 136;
+        var notice = Path.Combine(AppContext.BaseDirectory, "BluetoothAudioSwitch.LICENSE.txt");
+        Add(body, "Bluetooth Audio Switch by Chris Poulter", x, y, width - noticeWidth - 8, 58, c =>
+        {
+            c.Card();
+            c.Text("Bluetooth Audio Switch", 16, 5, c.W - 58, 25, 14, c.P.Accent, true);
+            c.Text("Chris Poulter", 16, 29, c.W - 58, 22, 13, c.P.Muted);
+            c.Symbol("\uE8A7", c.W - 38, 15, 28, 14, c.P.Accent);
+        }, () => OpenLink(SwitchRepository), SwitchRepository);
+        Add(body, "Bluetooth Audio Switch, MIT license", x + width - noticeWidth, y, noticeWidth, 58, c =>
+        {
+            c.Card();
+            c.Text("MIT license", 16, 0, c.W - 52, c.H, 14, c.P.Accent);
+            c.Symbol("\uE8A7", c.W - 38, 15, 28, 14, c.P.Accent);
+        }, () => OpenLink(notice), notice);
+        y += 64;
     }
 
     private void Detail(string name, string value, string? link = null, Color? color = null)
