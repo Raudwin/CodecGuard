@@ -12,6 +12,14 @@ A potentially temporary rejection starts one reconnect-only retry per recovery c
 
 The diagnostic timeline keeps a rejected request with a scheduled retry inside the same recovery duration. It separates final rejection, confirmation timeout, and a confirmed fallback at the retry limit. Cooldown state is exported without the local clock time. Rejection tests use a simulated radio. A real Windows rejection has not been induced on the Q20i.
 
+### Q20i confirmation timeout
+
+In a Windows 11 test with beta 12, the soundcore Q20i was powered off after **Reconnect for AAC** reached the 15-second reconnect countdown. The countdown served as the cue because the audio disconnect produced no audible signal. Windows accepted the reconnect request while the headset was offline. With no fresh codec event, CodecGuard timed out 22 seconds later. Diagnostics showed one disconnect request, one reconnect request and 41.4 seconds from scheduling to timeout.
+
+The dashboard and device page offered **Open Bluetooth settings**. After power-on, the Q20i negotiated SBC at 44.1 kHz. The warning cleared and Activity recorded **Retry skipped during cooldown**. The three-minute cooldown prevented another automatic disconnect despite the AAC preference.
+
+At cooldown expiry, **Reconnect for AAC** became available again without interrupting the SBC connection. With the original five-second reconnect delay restored, one manual retry verified AAC at 48 kHz.
+
 ## Monitoring reliability
 
 The tray retries a failed helper connection or stopped device watcher after 3, 6, 15, 30, 60 and 120 seconds, then every five minutes. Each has an independent timer that stops when monitoring is healthy. After one minute of stable operation the next failure starts at three seconds again. **Refresh** can retry sooner. These delays are separate from the per-device Bluetooth reconnect limit.
