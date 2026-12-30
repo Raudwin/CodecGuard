@@ -36,25 +36,24 @@ internal sealed partial class Dashboard
         }, () =>
         {
             Section("Project");
-            Detail("Repository", "Raudwin/CodecGuard", Repository);
-            Detail("CodecGuard license", "MIT license", Path.Combine(AppContext.BaseDirectory, "CodecGuard.LICENSE.txt"));
+            ProjectLinks("CodecGuard", "Raudwin", Repository, "CodecGuard.LICENSE.txt");
             Section("Credits");
-            BluetoothAudioSwitchCredit();
+            ProjectLinks("Bluetooth Audio Switch", "Chris Poulter", SwitchRepository, "BluetoothAudioSwitch.LICENSE.txt");
         }, 940);
     }
 
-    private void BluetoothAudioSwitchCredit()
+    private void ProjectLinks(string project, string author, string repository, string licenseFile)
     {
         const int noticeWidth = 136;
-        var notice = Path.Combine(AppContext.BaseDirectory, "BluetoothAudioSwitch.LICENSE.txt");
-        Add(body, "Bluetooth Audio Switch by Chris Poulter", x, y, width - noticeWidth - 8, 58, c =>
+        var notice = Path.Combine(AppContext.BaseDirectory, licenseFile);
+        Add(body, $"{project} by {author}", x, y, width - noticeWidth - 8, 58, c =>
         {
             c.Card();
-            c.Text("Bluetooth Audio Switch", 16, 5, c.W - 58, 25, 14, c.P.Accent, true);
-            c.Text("Chris Poulter", 16, 29, c.W - 58, 22, 13, c.P.Muted);
+            c.Text(project, 16, 5, c.W - 58, 25, 14, c.P.Accent, true);
+            c.Text(author, 16, 29, c.W - 58, 22, 13, c.P.Muted);
             c.Symbol("\uE8A7", c.W - 38, 15, 28, 14, c.P.Accent);
-        }, () => OpenLink(SwitchRepository), SwitchRepository);
-        Add(body, "Bluetooth Audio Switch, MIT license", x + width - noticeWidth, y, noticeWidth, 58, c =>
+        }, () => OpenLink(repository), repository);
+        Add(body, $"{project}, MIT license", x + width - noticeWidth, y, noticeWidth, 58, c =>
         {
             c.Card();
             c.Text("MIT license", 16, 0, c.W - 52, c.H, 14, c.P.Accent);
@@ -63,17 +62,15 @@ internal sealed partial class Dashboard
         y += 64;
     }
 
-    private void Detail(string name, string value, string? link = null, Color? color = null)
+    private void Detail(string name, string value, Color? color = null)
     {
         Row($"{name}, {value}", 51, c =>
         {
             c.Card();
             int split = Math.Min(200, c.W * 2 / 5);
             c.Text(name, 16, 0, split - 20, c.H, 14, c.P.Ink, true);
-            c.Text(value, split, 0, c.W - split - (link == null ? 16 : 43), c.H, 14,
-                color ?? (link == null ? c.P.Muted : c.P.Accent));
-            if (link != null) c.Symbol("\uE8A7", c.W - 38, 11, 28, 14, c.P.Accent);
-        }, link == null ? null : () => OpenLink(link), 6, link ?? value);
+            c.Text(value, split, 0, c.W - split - 16, c.H, 14, color ?? c.P.Muted);
+        }, gap: 6, tip: value);
     }
 
     private void OpenLink(string link)

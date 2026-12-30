@@ -171,8 +171,9 @@ internal static class DashboardTests
             Items().Any(c => c.AccessibleName == "Monitoring, Simulation") &&
             Items().Any(c => c.AccessibleName == "Recovery, Disabled in simulation"),
             "About shows the running build and monitoring status");
-        check(Items().Any(c => c.AccessibleDescription == "https://github.com/Raudwin/CodecGuard" && c.TabStop) &&
-            Items().Any(c => c.AccessibleName == "CodecGuard license, MIT license" && c.TabStop &&
+        check(Items().Any(c => c.AccessibleName == "CodecGuard by Raudwin" &&
+                c.AccessibleDescription == "https://github.com/Raudwin/CodecGuard" && c.TabStop) &&
+            Items().Any(c => c.AccessibleName == "CodecGuard, MIT license" && c.TabStop &&
                 File.ReadAllText(c.AccessibleDescription!).Contains("Copyright (c) 2026 Raudwin")),
             "About links to CodecGuard and its MIT license");
         check(Items().Any(c => c.AccessibleName == "Credits") &&
@@ -181,9 +182,25 @@ internal static class DashboardTests
             Items().Any(c => c.AccessibleName == "Bluetooth Audio Switch, MIT license" && c.TabStop &&
                 File.ReadAllText(c.AccessibleDescription!).Contains("Copyright (c) 2026 Chris Poulter")),
             "Credits links to Bluetooth Audio Switch and its original MIT notice");
+        void CheckProjectLinks()
+        {
+            var repo = Items().Single(c => c.AccessibleName == "CodecGuard by Raudwin");
+            var license = Items().Single(c => c.AccessibleName == "CodecGuard, MIT license");
+            var credit = Items().Single(c => c.AccessibleName == "Bluetooth Audio Switch, MIT license");
+            check(repo.Top == license.Top && repo.Right < license.Left && repo.Height == license.Height &&
+                license.Left == credit.Left && license.Width == credit.Width && license.Right <= repo.Parent!.Width,
+                "project and credits align license buttons at width " + form.ClientSize.Width);
+        }
+        CheckProjectLinks();
+        scroll.MoveTo(scroll.Maximum);
         Snapshot(form, "about-small");
+        form.ClientSize = new Size(1600, 860);
+        Application.DoEvents();
+        CheckProjectLinks();
+        Snapshot(form, "about-wide");
         form.ClientSize = new Size(910, 685);
         Application.DoEvents();
+        CheckProjectLinks();
         Snapshot(form, "about");
         Click("Settings");
         foreach (bool dark in new[] { true, false })
