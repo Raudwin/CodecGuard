@@ -79,7 +79,7 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
             if (sample.At <= requested) return;
             if (now >= due) { Fail(now, RecoveryEvent.ConfirmationTimeout, "No fresh codec confirmation"); return; }
         }
-        if (preferred is not (Codec.Aac or Codec.Sbc) || sample.Codec is not (Codec.Aac or Codec.Sbc))
+        if (!preferred.Known() || !sample.Codec.Known())
         {
             Cancel("Unknown codec or monitoring only", now);
             return;
@@ -111,7 +111,7 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
     // Never replay an old negotiation or treat the button as confirmation.
     public void RequestRetry(ulong id, Codec preferred, DateTimeOffset now)
     {
-        if (Pending || id is 0 or > 0xFFFFFFFFFFFF || preferred is not (Codec.Aac or Codec.Sbc)) return;
+        if (Pending || id is 0 or > 0xFFFFFFFFFFFF || !preferred.Known()) return;
         Schedule(id, preferred, now);
     }
 

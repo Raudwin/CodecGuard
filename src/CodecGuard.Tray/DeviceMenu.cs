@@ -14,8 +14,8 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     public ulong Address { get; }
     public bool RecoveryEnabled => automatic.Checked;
     internal bool NeedsRetry => RecoveryEnabled && Connected == true &&
-        Preferred is Codec.Aac or Codec.Sbc && Latest?.Codec != Preferred;
-    internal string RetryLabel => $"Reconnect for {Preferred.ToString().ToUpperInvariant()}";
+        Preferred.Known() && Latest?.Codec != Preferred;
+    internal string RetryLabel => $"Reconnect for {Preferred.Label()}";
     internal string? ConnectionWarning { get; private set; }
 
     internal void Report(string message, RecoveryEvent? kind = null)
@@ -66,7 +66,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
         policy.SetPreference(profiles?.Get(address) ?? Codec.Unknown);
         foreach (var mode in Enum.GetValues<Codec>())
         {
-            string name = mode == Codec.Unknown ? "Monitor only" : $"Prefer {mode.ToString().ToUpperInvariant()}";
+            string name = mode.OptionLabel();
             var choice = new ToolStripMenuItem(name)
             {
                 Checked = mode == policy.Preferred,
@@ -147,7 +147,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     private void Render()
     {
         string state = connected switch { true => " · Connected", false => " · Offline", _ => "" };
-        string codec = latest is { } n ? $" · {n.Codec.ToString().ToUpperInvariant()}" : "";
+        string codec = latest is { } n ? $" · {n.Codec.Label()}" : "";
         Text = label.Replace("&", "&&") + state + codec;
         details.Text = latest is { } sample ? $"Last observed at {sample.At:HH:mm:ss} · {sample.SampleRate} Hz"
             : connected == false ? "Disconnected" : "No negotiation observed";

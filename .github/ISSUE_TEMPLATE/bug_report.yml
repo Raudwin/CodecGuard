@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a crash, incorrect codec, reconnect problem or installer issue.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep personal details out of issues. Never upload raw ETL traces, addresses, profile files or device instance paths. For hardware results use the compatibility form.
+  - type: input
+    id: version
+    attributes:
+      label: CodecGuard version and Windows build
+      description: Include the full version from About, including beta or experimental.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the selected codec, recovery mode and timing settings if relevant. Do not interrupt a call to reproduce a bug.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead?
+      description: Include whether monitoring was active and whether the problem repeats.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Reviewed diagnostic excerpt (optional)
+      description: Copy only relevant lines from About → Diagnostics. Driver versions and event intervals can be distinctive.
+      render: text

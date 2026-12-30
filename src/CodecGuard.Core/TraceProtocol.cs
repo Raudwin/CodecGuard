@@ -6,7 +6,7 @@ namespace CodecGuard.Core;
 public static class TraceProtocol
 {
     public const int Length = 24;
-    public static ReadOnlySpan<byte> Ready => "CG01"u8;
+    public static ReadOnlySpan<byte> Ready => CodecCatalog.Experimental ? "CGX1"u8 : "CG01"u8;
 
     public static byte[] Encode(Negotiation sample)
     {

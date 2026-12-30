@@ -160,7 +160,7 @@ internal sealed class MonitorContext : ApplicationContext
         else
         {
             profiles = new ProfileStore(Path.Combine(Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData), "CodecGuard", "profiles.json"));
+                Environment.SpecialFolder.LocalApplicationData), "CodecGuard", ProfileStore.FileName));
             if (!profiles.CanSave)
                 menu.Items.Insert(2, new ToolStripMenuItem("Profiles unreadable · Saved file preserved") { Enabled = false });
 
@@ -542,19 +542,19 @@ internal sealed class MonitorContext : ApplicationContext
             UpdateLegacy();
             SyncRecovery();
             Log(item, item.Preferred == Codec.Unknown ? "Monitor only" :
-                $"Prefer {item.Preferred.ToString().ToUpperInvariant()} · Recovery {(item.RecoveryEnabled ? "on" : "off")}",
+                $"Target · {item.Preferred.Label()} · Recovery {(item.RecoveryEnabled ? "on" : "off")}",
                 new(EventKind.Preference, item.Preferred, Automatic: item.RecoveryEnabled));
         };
         item.Observed += sample => Log(item,
-            $"{sample.Codec.ToString().ToUpperInvariant()} · {sample.SampleRate / 1000d:0.#} kHz · {item.Verdict}",
+            $"{sample.Codec.Label()} · {sample.SampleRate / 1000d:0.#} kHz · {item.Verdict}",
             new(EventKind.Negotiation, sample.Codec, sample.SampleRate));
         devices.Add(address, item);
         menu.Items.Insert(menu.Items.Count - (demo ? 1 : 2), item);
         if (demo)
         {
             item.DropDownItems.Add(new ToolStripSeparator());
-            foreach (var codec in new[] { Codec.Sbc, Codec.Aac, Codec.Unknown })
-                item.DropDownItems.Add($"Simulate {codec.ToString().ToUpperInvariant()}", null,
+            foreach (var codec in Enum.GetValues<Codec>())
+                item.DropDownItems.Add($"Simulate {codec.Label()}", null,
                     (_, _) => AddSample(new(address, codec, 48000, DateTimeOffset.Now)));
         }
         return item;

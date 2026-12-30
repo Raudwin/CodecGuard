@@ -30,7 +30,8 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         this.app = app;
         guide = progress ?? app.Guide;
         if (guide.Pending) page = Page.QuickStart;
-        Text = app.Demo ? "CodecGuard  •  Simulation" : "CodecGuard";
+        Text = (CodecCatalog.Experimental ? "CodecGuard  •  Experimental codecs" : "CodecGuard")
+            + (app.Demo ? "  •  Simulation" : "");
         Icon = AppMark.Icon;
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
@@ -354,6 +355,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         if (app.Recovering) Header("Dashboard", "Cancel retry", () => app.StopRecovery("Recovery canceled"));
         else if (app.Demo) Header("Dashboard");
         else Header("Dashboard", "Refresh", () => app.RefreshDevices());
+        if (CodecCatalog.Experimental) Note("Experimental codecs · Windows chooses the final codec.", true);
         if (guide.Pending) Command("Resume quick start", () => Navigate(Page.QuickStart));
         if (guide.SaveFailed) Note("Could not save quick start progress on this PC.", true);
         var main = Ordered.FirstOrDefault(d => d.Connected != false);
@@ -376,14 +378,14 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             Section("Recent activity");
             if (app.Activity.Count == 0) Note("No events yet");
             foreach (var entry in app.Activity.Take(2)) ActivityRow(entry);
-        }, 960);
+        }, CodecCatalog.Experimental ? 1100 : 960);
     }
 
     private void Hero(DeviceMenu? device)
     {
         string title = device?.DeviceName ?? "No connected headphones";
         var sample = device?.Latest;
-        string codec = sample?.Codec.ToString().ToUpperInvariant() ?? (device == null ? "Waiting for a connection" : device.Connected == false ? "Offline" : "Codec unknown");
+        string codec = sample?.Codec.Label() ?? (device == null ? "Waiting for a connection" : device.Connected == false ? "Offline" : "Codec unknown");
         string subtitle = sample is { } n ? $"{n.SampleRate / 1000d:0.#} kHz   ·   Last observed at {n.At:HH:mm:ss}"
             : device == null ? "Connect a paired Bluetooth audio device." : device.Connected == false ? "Preferences apply when connected." : "Waiting for a Bluetooth negotiation";
         Row($"{title}, {codec}, {subtitle}", 168, c =>
@@ -410,26 +412,26 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             var soft = Palette.Hex(0xD5EAFF);
             c.Symbol("\uE7F6", 19, 18, 30, 18, soft);
             c.Text(title, 55, 17, start - 60, 32, 16, Color.White, true);
-            c.Text(codec, 24, 52, start - 22, 59, sample.HasValue ? 42 : 24, Color.White, true);
+            c.Text(codec, 24, 52, start - 22, 59, sample.HasValue ? (codec.Length > 8 ? 30 : 42) : 24, Color.White, true);
             c.Text(subtitle, 25, 115, start - 5, 30, 14, soft);
         }, tip: sample == null ? "Windows reports the codec when Bluetooth audio connects. Play audio or reconnect to get a new reading." : $"{title} · {codec} · {subtitle}");
     }
 
-    private static string Preference(Codec mode) => mode == Codec.Unknown ? "Monitor only" : $"Prefer {mode.ToString().ToUpperInvariant()}";
-
     private void DeviceRow(DeviceMenu d, Action? choose = null)
     {
         var state = d.Connected switch { true => "Connected", false => "Offline", _ => "Observed" };
-        if (d.Latest is { } n) state += $"   ·   {n.Codec.ToString().ToUpperInvariant()}   ·   {n.SampleRate / 1000d:0.#} kHz";
-        string pref = choose != null ? "Choose" : d.RecoveryEnabled ? $"Auto · {d.Preferred.ToString().ToUpperInvariant()}" : Preference(d.Preferred);
+        if (d.Latest is { } n) state += $"   ·   {n.Codec.Label()}   ·   {n.SampleRate / 1000d:0.#} kHz";
+        string pref = choose != null ? "Choose" : d.RecoveryEnabled ? $"Auto · {d.Preferred.Label()}" :
+            d.Preferred == Codec.Unknown ? "Monitor only" : $"Target · {d.Preferred.Label()}";
         Row($"{d.DeviceName}, {state}, {pref}", 76, c =>
         {
             c.Card();
             c.Box(15, 16, 44, 44, 11, c.Hot ? c.P.Card : c.P.Tint);
             c.Symbol("\uE7F6", 15, 16, 44, 21, c.P.Accent);
-            c.Text(d.DeviceName, 74, 11, c.W - 244, 27, 15, c.P.Ink, true);
-            c.Text(state, 74, 37, c.W - 244, 25, 13, d.Connected == true ? c.P.Good : c.P.Muted);
-            c.Text(pref, c.W - 160, 0, 118, c.H, 13, c.P.Muted, center: true);
+            int prefWidth = pref.Length > 16 ? 156 : 118;
+            c.Text(d.DeviceName, 74, 11, c.W - 126 - prefWidth, 27, 15, c.P.Ink, true);
+            c.Text(state, 74, 37, c.W - 126 - prefWidth, 25, 13, d.Connected == true ? c.P.Good : c.P.Muted);
+            c.Text(pref, c.W - 42 - prefWidth, 0, prefWidth, c.H, 13, c.P.Muted, center: true);
             c.Symbol("\uE76C", c.W - 40, 23, 30, 13, c.P.Muted);
         }, choose ?? (() => Navigate(Page.Devices, d)), tip: $"{d.DeviceName} · {state} · {pref}");
     }
@@ -500,7 +502,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
                 Columns(() => DeviceRow(devices[i]), () =>
                 {
                     if (i + 1 < devices.Length) DeviceRow(devices[i + 1]);
-                }, 960);
+                }, CodecCatalog.Experimental ? 1100 : 960);
             return;
         }
         var device = selected;
@@ -516,8 +518,8 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             if (app.Demo)
             {
                 Section("Simulate negotiation", "These sample events never affect real headphones.");
-                Across(new[] { Codec.Sbc, Codec.Aac, Codec.Unknown }, codec =>
-                    Command($"Simulate {codec.ToString().ToUpperInvariant()}",
+                CodecGrid(codec =>
+                    Command($"Simulate {codec.Label()}",
                         () => device.Record(new(device.Address, codec, 48000, DateTimeOffset.Now))));
             }
             else if (app.CanSave)
@@ -538,10 +540,20 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         }, 1020);
     }
 
+    private void CodecGrid(Action<Codec> add)
+    {
+        var codecs = Enum.GetValues<Codec>();
+        foreach (var row in codecs.Chunk(CodecCatalog.Experimental ? 2 : 3))
+            Across(row, add);
+    }
+
     private void CodecOptions(DeviceMenu device)
     {
-        Across(Enum.GetValues<Codec>(), codec =>
-            Option(Preference(codec), codec == device.Preferred, () => device.Choose(codec), app.CanSave,
+        if (CodecCatalog.Experimental)
+            Note("Experimental targets · A retry cannot force a codec.", true,
+                "The additional codecs lack hardware testing. Only try codecs supported by your headset and Windows driver.");
+        CodecGrid(codec =>
+            Option(codec.OptionLabel(), codec == device.Preferred, () => device.Choose(codec), app.CanSave,
                 codec == Codec.Unknown ? "Observe connections without retries." :
                 "Preview this preference. Changing codecs turns off automatic recovery until you opt in again."));
         if (!app.CanSave) Note("Profiles unreadable. Editing is disabled.", true);

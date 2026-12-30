@@ -19,11 +19,13 @@ internal sealed class RecoveryPrompt : Form, IStyledWindow
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96);
         ClientSize = new Size(452, 319);
-        string codec = target.ToString().ToUpperInvariant();
+        string codec = target.Label();
         string attempts = settings.Attempts == 1 ? "one attempt" : $"up to {settings.Attempts} attempts";
 
         var message = new Surface(this) { Bounds = new Rectangle(20, 14, 412, 233) };
-        string description = $"If Windows chooses a different codec, CodecGuard will try to reconnect this device using {codec} ({attempts}). Windows chooses the final codec.";
+        string description = CodecCatalog.Experimental && target is not (Codec.Sbc or Codec.Aac)
+            ? $"Experimental {codec} target ({attempts}). A reconnect cannot force this codec. Windows may never select it."
+            : $"If Windows chooses a different codec, CodecGuard will try to reconnect this device using {codec} ({attempts}). Windows chooses the final codec.";
         const string risk = "Playback may stop or switch to speakers. Microphone checks can miss calls.";
         message.Bind($"Enable automatic recovery for {deviceName}? {description} {risk}", c =>
         {

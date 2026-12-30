@@ -130,6 +130,7 @@ var ui = new Thread(() =>
 {
     try
     {
+        CodecTests.Run(Check);
         ProfileTests.Run(Check);
         DashboardTests.Run(Check);
         DiagnosticTests.Run(Check);

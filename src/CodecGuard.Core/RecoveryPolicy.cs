@@ -1,18 +1,17 @@
 namespace CodecGuard.Core;
 
-public enum Codec { Unknown, Sbc, Aac }
 public enum Decision { Observe, Preferred, WouldRetry, Cooldown, LimitReached }
 
 public readonly record struct Negotiation(
     ulong Device, Codec Codec, int SampleRate, DateTimeOffset At)
 {
     public static Negotiation? FromEvent(ulong address, ulong result, ulong codecId,
-        ulong sampleRate, DateTimeOffset at)
+        ulong sampleRate, DateTimeOffset at, ulong vendorId = 0, ulong vendorCodecId = 0)
     {
         if (result != 0 || address is 0 or > 0xFFFFFFFFFFFF || sampleRate is 0 or > int.MaxValue)
             return null;
 
-        Codec codec = codecId switch { 0 => Codec.Sbc, 2 => Codec.Aac, _ => Codec.Unknown };
+        Codec codec = CodecCatalog.Identify(codecId, vendorId, vendorCodecId);
         return new(address, codec, (int)sampleRate, at);
     }
 }
@@ -43,7 +42,7 @@ public sealed class RecoveryPolicy
         if (previous is null || sample.At - previous > RetryWindow)
             retries = 0;
         previous = sample.At;
-        if (Preferred == Codec.Unknown || sample.Codec == Codec.Unknown)
+        if (!Preferred.Known() || !sample.Codec.Known())
             return Decision.Observe;
         if (sample.Codec == Preferred)
         {

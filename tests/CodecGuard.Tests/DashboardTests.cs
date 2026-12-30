@@ -53,15 +53,22 @@ internal static class DashboardTests
         Click("Devices");
         Items().First(c => c.AccessibleName!.StartsWith("Demo 1, Connected")).PerformClick();
         Application.DoEvents();
-        Click("Prefer AAC");
+        foreach (var codec in Enum.GetValues<Codec>())
+        {
+            string label = codec == Codec.Unknown ? "Monitor only" : codec.Label();
+            var trayChoice = demo.Devices[1].DropDownItems.OfType<ToolStripMenuItem>().Single(i => i.Tag is Codec c && c == codec);
+            check(trayChoice.Text == label && Items().Any(i => i.AccessibleName == label ||
+                i.AccessibleName == label + ", selected"), $"tray and dashboard show the plain {label} option");
+        }
+        Click("AAC");
         form.RequestUpdate();
         Application.DoEvents();
         check(demo.Devices[1].Preferred == Codec.Aac &&
-            Items().Any(c => c.AccessibleName == "Prefer AAC, selected"), "dashboard updates tray preference");
+            Items().Any(c => c.AccessibleName == "AAC, selected"), "dashboard updates tray preference");
         demo.Devices[1].Choose(Codec.Sbc);
         form.RequestUpdate();
         Application.DoEvents();
-        check(Items().Any(c => c.AccessibleName == "Prefer SBC, selected"), "tray updates dashboard selection");
+        check(Items().Any(c => c.AccessibleName == "SBC, selected"), "tray updates dashboard selection");
         Click("Simulate AAC");
         check(demo.Devices[1].Latest?.Codec == Codec.Aac && demo.Activity[0].Message.Contains("Would retry"),
             "simulation records a preview without reconnecting");
@@ -291,6 +298,21 @@ internal static class DashboardTests
         form.Navigate(Page.Devices, demo.Devices[1]);
         Application.DoEvents();
         Snapshot(form, "device");
+        if (CodecCatalog.Experimental)
+        {
+            // The snapshot test above left a deliberately future-dated observation.
+            demo.Devices[1].ClearSession();
+            Click("aptX Adaptive");
+            Click("Simulate aptX Adaptive");
+            check(demo.Devices[1].Latest?.Codec == demo.Devices[1].Preferred &&
+                demo.Devices[1].Preferred.Label() == "aptX Adaptive" && !demo.Recovering,
+                "experimental dashboard preference and simulation agree without radio access");
+            form.RequestUpdate();
+            Application.DoEvents();
+            Snapshot(form, "experimental");
+            Click("SBC");
+        }
+        else check(!Items().Any(c => c.AccessibleName!.Contains("aptX")), "standard UI hides vendor targets");
         var offline = demo.Devices[1];
         offline.Report("Attempt 1", RecoveryEvent.Disconnected);
         check(offline.Latest == null, "starting a disconnect invalidates the previous codec");

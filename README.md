@@ -4,9 +4,24 @@ A Windows 11 tray utility that watches Bluetooth Classic audio negotiations and 
 
 **Automatic recovery is experimental and off by default.** Each device needs explicit opt-in. Reconnecting interrupts audio and may send playback to speakers. Windows chooses the codec and a retry cannot guarantee a change. The app needs no Bluetooth driver changes. Setup installs the live tracing helper alongside the tray.
 
+## Choose a build
+
+[GitHub releases](https://github.com/Raudwin/CodecGuard/releases) has the Windows installers and their SHA-256 files when published. Choose a single installer. The builds replace each other.
+
+| Build | Codec targets | Best for |
+|---|---|---|
+| **Beta 14** | SBC, AAC | Everyday monitoring and compatibility reports |
+| [Experimental 1](docs/experimental.md) | SBC, AAC, aptX, aptX HD, aptX LL, aptX Adaptive, LDAC | Testers with compatible hardware and drivers |
+
+The extra targets have only been tested in simulation. CodecGuard cannot install a codec or force Windows to use one. The instructions below describe the regular beta.
+
+[Report compatibility](https://github.com/Raudwin/CodecGuard/issues/new?template=compatibility.yml) · [Report a bug](https://github.com/Raudwin/CodecGuard/issues/new?template=bug_report.yml) · [Review diagnostic privacy](#export-diagnostics)
+
 ## Install on Windows 11 x64
 
 Use a Windows administrator account with UAC enabled. Run the installer normally and approve the prompt using the same account. Setup checks for the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and offers to open the download page if it is missing.
+
+Both builds are unsigned. From the download directory, run `Get-FileHash .\CodecGuard-0.1.0-beta.14-win-x64.exe -Algorithm SHA256` for the regular beta. Compare the result with the release checksum and stop if they differ.
 
 1. For an update, choose **Exit** from the CodecGuard tray menu. Closing the dashboard keeps the monitor running.
 2. Run **CodecGuard-<version>-win-x64.exe**. Choose whether to start silently at sign-in and whether to create a desktop shortcut. Setup installs the tray, Start menu shortcut and on-demand trace task.
@@ -57,7 +72,7 @@ dotnet build -c Release
 dotnet run --project src/CodecGuard.Tray -c Release -- --demo
 ~~~
 
-Select **Demo 1**, choose **Prefer AAC**, then **Simulate SBC**. Check **Activity** to see the retry preview. Simulate AAC to see a successful negotiation. Demo 2 keeps its own preference. Select **Exit** to stop.
+Select **Demo 1**, choose **AAC**, then **Simulate SBC**. Check **Activity** to see the retry preview. Simulate AAC to see a successful negotiation. Demo 2 keeps its own preference. Select **Exit** to stop.
 
 ## Choose a preference
 
@@ -69,7 +84,7 @@ dotnet run --project src/CodecGuard.Tray -c Release
 
 Open **Devices** in the dashboard or right-click the tray icon. CodecGuard lists paired Bluetooth Classic audio sinks by their Windows names, even when offline. Windows supplies connection and name updates. Use **Refresh devices** to restart discovery if needed. The connection label describes the Bluetooth link. It does not indicate which device is playing audio.
 
-Open a device and choose **Prefer AAC** or **Prefer SBC**. Choosing a preference leaves the current connection alone. Choose **Monitor only** to clear that device's preference. This is the default for new devices. Duplicate names get a short address suffix.
+Open a device and choose **AAC** or **SBC**. Choosing a preference leaves the current connection alone. Choose **Monitor only** to clear that device's preference. This is the default for new devices. Duplicate names get a short address suffix.
 
 - **Discovery** works independently of codec tracing. A headset already connected at startup appears immediately after enumeration. Until the app observes a negotiation, its codec is unknown.
 - **Codec monitoring** uses Windows event tracing (ETW). Run the dashboard as a normal user. Only the on-demand helper runs elevated. If the helper is unavailable, discovery and preferences remain available and recovery pauses.
@@ -79,7 +94,7 @@ Open a device and choose **Prefer AAC** or **Prefer SBC**. Choosing a preference
 ### Automatic recovery
 
 1. Start the regular app with live codec monitoring available. Check **Settings** for tracing status. If the older Q20iGuard process is running, CodecGuard pauses recovery to avoid competing reconnects.
-2. Open **Devices**, choose the headphones and select **Prefer AAC** or **Prefer SBC**. Only select a target supported by both devices.
+2. Open **Devices**, choose the headphones and select **AAC** or **SBC**. Only select a target supported by both devices.
 3. Select **Automatic recovery** and confirm the warning. The tray offers the same option. Changing the preferred codec or choosing **Monitor only** clears consent. You can turn recovery off without losing the preference.
 4. For an already-connected headset, choose **Reconnect for AAC** or **Reconnect for SBC** in device preferences or the tray menu. This optional action appears when monitoring is ready and the preferred codec has not been observed on the current connection. It can interrupt playback even when the current codec is unknown. The same microphone, endpoint, delay and cooldown checks apply. Windows still decides the codec.
 5. Check **Activity** for progress. Use **Cancel retry** on the dashboard or **Cancel current recovery** in the tray. Closing the dashboard keeps monitoring active.
@@ -159,7 +174,7 @@ Optional ETL paths after **--benchmark** preload recorded negotiations when live
 1. Validate physical reconnects, resume and live codec changes on more Windows Bluetooth adapters.
 2. Verify active calls and cancellation during reconnects on additional devices.
 3. Validate reconnect rejection and timeout handling on physical adapters that exhibit those failures.
-4. Collect anonymized compatibility results before enabling additional codec families.
+4. Collect reviewed compatibility reports before moving experimental codecs into the regular beta.
 
 On one MediaTek adapter, CodecGuard tracked a soundcore Q20i and WF-C500 [connected at the same time](docs/tracing.md#two-headsets-on-one-adapter). Both negotiated AAC at 48 kHz. The Q20i recovered from SBC to AAC. In a separate [WF-C500 cancellation test](docs/tracing.md#wf-c500-recovery-and-cancellation), Windows kept AAC despite a temporary SBC preference. Simultaneous playback remains unverified.
 

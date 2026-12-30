@@ -50,7 +50,7 @@ internal sealed class DiagnosticReport
             string connection = device.Connected switch { true => "Connected", false => "Offline", _ => "Unconfirmed" };
             string observed = device.Latest is { } sample
                 ? $"{CodecName(sample.Codec)}{Rate(sample.SampleRate)}" : "Not observed";
-            string preference = device.Preferred == Codec.Unknown ? "Monitor only" : $"Prefer {CodecName(device.Preferred)}";
+            string preference = device.Preferred == Codec.Unknown ? "Monitor only" : $"Target · {CodecName(device.Preferred)}";
             devices.Add($"Device {Number(device.TimelineKey)}  ·  {connection}  ·  {observed}");
             var automatic = device.RecoveryEnabled && app.CooldownUntil(device) != null
                 ? "In cooldown" : Toggle(device.RecoveryEnabled);
@@ -90,7 +90,7 @@ internal sealed class DiagnosticReport
                 EventKind.Disconnected => "Disconnected",
                 EventKind.Negotiation => $"Negotiated {CodecName(detail.Codec)}{Rate(detail.SampleRate)}",
                 EventKind.Preference => detail.Codec == Codec.Unknown ? "Monitor only" :
-                    $"Prefer {CodecName(detail.Codec)}  ·  Recovery {Toggle(detail.Automatic)}",
+                    $"Target · {CodecName(detail.Codec)}  ·  Recovery {Toggle(detail.Automatic)}",
                 EventKind.Recovery when detail.Recovery is { } kind => Describe(kind),
                 EventKind.TraceLost => "Trace connection lost",
                 EventKind.TraceRestored => "Trace connection restored",
@@ -125,15 +125,12 @@ internal sealed class DiagnosticReport
 
     // Informational versions can contain arbitrary local tags and source metadata.
     internal static string ReleaseVersion(string build) =>
-        Regex.Match(build, @"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(?:-(?:alpha|beta|rc)\.[0-9]{1,5})?(?=\+|\z)")
+        Regex.Match(build, @"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(?:-(?:alpha|beta|rc|experimental)\.[0-9]{1,5})?(?=\+|\z)")
             is { Success: true } match ? match.Value : "custom";
 
     private static string Toggle(bool value) => value ? "On" : "Off";
 
-    private static string CodecName(Codec codec) => codec switch
-    {
-        Codec.Aac => "AAC", Codec.Sbc => "SBC", _ => "Unknown codec"
-    };
+    private static string CodecName(Codec codec) => codec.Known() ? codec.Label() : "Unknown codec";
 
     private static string Rate(int hz) => hz switch
     {

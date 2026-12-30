@@ -45,7 +45,11 @@ Compression=lzma2
 SolidCompression=yes
 
 [Messages]
+#ifdef ExperimentalCodecs
+WelcomeLabel2=Experimental codec build [name/ver]%n%nThis replaces the regular CodecGuard installation. It uses separate device profiles. Extra codecs have no hardware validation. Windows chooses the codec and a reconnect can interrupt playback.%n%nExit CodecGuard before installing. Reinstall the regular beta to return to its saved profiles.
+#else
 WelcomeLabel2=This will install [name/ver] on your computer.%n%nSetup registers a helper that reads Bluetooth codec events. Only the helper runs with administrator privileges. The tray runs under your normal account.%n%nExit {#Product} from the notification area before updating. Your device preferences will be preserved.
+#endif
 
 [Tasks]
 Name: "startup"; Description: "Start {#Product} silently when I sign in"; GroupDescription: "Startup"; Check: StartupOwned
@@ -356,6 +360,7 @@ begin
     DataDir := ExpandConstant('{localappdata}\{#Product}');
     if not DirExists(DataDir) or IsRedirected(DataDir) then Exit;
     DeleteFile(DataDir + '\profiles.json');
+    DeleteFile(DataDir + '\profiles.experimental.json');
     DeleteFile(DataDir + '\settings.json');
     DeleteFile(DataDir + '\appearance.txt');
     DeleteFile(DataDir + '\quick-start.json');

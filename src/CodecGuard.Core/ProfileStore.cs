@@ -41,12 +41,13 @@ public sealed class ProfileStore
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    public Codec Get(ulong address) => entries.GetValueOrDefault(DeviceKey(address)) switch
+    public static string FileName => CodecCatalog.Experimental ? "profiles.experimental.json" : "profiles.json";
+
+    public Codec Get(ulong address)
     {
-        "AAC" => Codec.Aac,
-        "SBC" => Codec.Sbc,
-        _ => Codec.Unknown
-    };
+        string? value = entries.GetValueOrDefault(DeviceKey(address));
+        return Enum.GetValues<Codec>().FirstOrDefault(codec => codec.Known() && codec.Label() == value);
+    }
 
     // Existing AAC/SBC entries are always preview-only. Opt-in is scoped to the
     // selected codec and removed when switching preferences or choosing monitor.
@@ -59,12 +60,8 @@ public sealed class ProfileStore
         var key = DeviceKey(address);
         var next = new Dictionary<string, string>(entries);
         if (preference == Codec.Unknown) next.Remove(key);
-        else next[key] = preference switch
-        {
-            Codec.Aac => "AAC",
-            Codec.Sbc => "SBC",
-            _ => throw new ArgumentOutOfRangeException(nameof(preference))
-        };
+        else if (preference.Known()) next[key] = preference.Label();
+        else throw new ArgumentOutOfRangeException(nameof(preference));
 
         string flag = key + ".recover";
         if (recover && preference != Codec.Unknown) next[flag] = next[key];

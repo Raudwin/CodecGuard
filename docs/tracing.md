@@ -26,7 +26,7 @@ Beta 12 ran on Windows 11 build 26300 with a MediaTek USB adapter (13D3:3622, dr
 
 | Headset | Mode | Before placing the WF-C500 in its case | In the case | After removal |
 |---|---|---|---|---|
-| soundcore Q20i | Automatic, prefer AAC | AAC at 48 kHz | AAC at 48 kHz | AAC at 48 kHz |
+| soundcore Q20i | Automatic, AAC target | AAC at 48 kHz | AAC at 48 kHz | AAC at 48 kHz |
 | WF-C500 | Monitor only | AAC at 48 kHz | Offline, codec cleared | Fresh AAC at 48 kHz |
 
 Activity recorded no retry or Q20i disconnect during the WF-C500 cycle. This run tested monitoring and device isolation. It did not test WF-C500 recovery or simultaneous playback.

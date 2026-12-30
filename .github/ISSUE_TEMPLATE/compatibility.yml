@@ -1,0 +1,54 @@
+name: Hardware compatibility
+description: Share a successful or unsuccessful Windows Bluetooth test.
+title: "[Compatibility] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Results from Monitor only are welcome. Avoid posting addresses, serial numbers, personal headset names, profile files or raw traces. Use model names only.
+  - type: input
+    id: version
+    attributes:
+      label: CodecGuard version and Windows build
+      description: See About → Diagnostics. Include the beta or experimental suffix.
+    validations:
+      required: true
+  - type: input
+    id: adapter
+    attributes:
+      label: Adapter model, Bluetooth driver and Windows A2DP driver
+      description: Use the shared model code and versions from Diagnostics, or enter unknown.
+    validations:
+      required: true
+  - type: input
+    id: headset
+    attributes:
+      label: Headphone model
+      description: Include any second connected headset or external transmitter if relevant.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Test performed
+      options:
+        - Monitor only
+        - Preference preview
+        - Automatic recovery
+        - Manual reconnect
+        - Cancellation
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did Windows negotiate?
+      description: Report initial codec and rate, chosen target if any, final codec and rate, attempts and delays. Include unknown codecs and unchanged results.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Reviewed diagnostic excerpt (optional)
+      description: Review About → Diagnostics first. Omit sensitive details. Hardware combinations and timing may be distinctive.
+      render: text

@@ -59,7 +59,7 @@ internal sealed partial class Dashboard
                 else if (device.Latest == null)
                     GuideText("If your headphones were already connected, CodecGuard may have missed the codec choice. The reading updates on the next Bluetooth audio connection. You can continue now.");
                 else if (device.Latest.Value.Codec == Codec.Unknown)
-                    GuideText("Windows reported a codec that CodecGuard doesn’t recognize. Only SBC and AAC can trigger automatic recovery.");
+                    GuideText("Windows reported a codec that CodecGuard doesn’t recognize. Unknown codecs never trigger automatic recovery.");
                 else
                     GuideText("A codec is how Windows encodes Bluetooth audio. The dashboard shows the last codec Windows selected, its sample rate and the time it was observed.");
                 GuideButtons(GuideStep.Find, GuideStep.Preference, device);
@@ -119,8 +119,8 @@ internal sealed partial class Dashboard
     private void GuideDevice(DeviceMenu device)
     {
         string status = device.Connected != true ? "Offline" :
-            device.Latest is { Codec: Codec.Aac or Codec.Sbc } sample
-                ? $"Connected  ·  {sample.Codec.ToString().ToUpperInvariant()}" : "Connected  ·  Codec unknown";
+            device.Latest is { } sample && sample.Codec.Known()
+                ? $"Connected  ·  {sample.Codec.Label()}" : "Connected  ·  Codec unknown";
         Row($"{device.DeviceName}, {status}", 56, c =>
         {
             c.Card();
@@ -147,7 +147,7 @@ internal sealed partial class Dashboard
         else if (!device.RecoveryEnabled)
             GuideText(device.Preferred == Codec.Unknown
                 ? "Monitor only is on. Check Activity for codec changes. You can enable retries later in Devices."
-                : $"You chose {device.Preferred.ToString().ToUpperInvariant()}. Activity will show a retry preview without interrupting playback.");
+                : $"You chose {device.Preferred.Label()}. Activity will show a retry preview without interrupting playback.");
         else if (device.Connected != true)
             GuideText("Your preference will apply when this device reconnects.");
         else if (device.Latest?.Codec == device.Preferred)

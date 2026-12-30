@@ -1,11 +1,19 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')]
-    [string]$Version = '0.1.0-beta.13',
+    [string]$Version = '0.1.0-beta.14',
     [string]$Compiler,
+    [switch]$ExperimentalCodecs,
     [switch]$TestPackage
 )
 $ErrorActionPreference = 'Stop'
+if ($ExperimentalCodecs -and !$PSBoundParameters.ContainsKey('Version')) {
+    $Version = '0.1.0-experimental.1'
+}
+if (($ExperimentalCodecs -and $Version -cnotmatch '^\d+\.\d+\.\d+-experimental\.\d+$') -or
+    (!$ExperimentalCodecs -and $Version -match 'experimental')) {
+    throw 'Experimental packages need -ExperimentalCodecs and an x.y.z-experimental.N version.'
+}
 $root = Split-Path $PSScriptRoot
 if (!$Compiler) {
     $Compiler = @(
@@ -25,10 +33,11 @@ $numeric = ($Version -split '-')[0]
 try {
     foreach ($project in 'Tray','Trace') {
         $output = if ($project -eq 'Tray') { $stage } else { Join-Path $stage 'Trace' }
-        & dotnet publish "$root\src\CodecGuard.$project\CodecGuard.$project.csproj" -c Release -r win-x64 --self-contained false -o $output "-p:Version=$Version" -p:DebugType=None -p:DebugSymbols=false
+        & dotnet publish "$root\src\CodecGuard.$project\CodecGuard.$project.csproj" -c Release -r win-x64 --self-contained false -o $output "-p:Version=$Version" "-p:ExperimentalCodecs=$([bool]$ExperimentalCodecs)" -p:DebugType=None -p:DebugSymbols=false
         if ($LASTEXITCODE) { throw "Publish failed for $project" }
     }
     $defines = @("/DAppVersion=$Version","/DNumericVersion=$numeric","/DPayload=$stage","/O$dest")
+    if ($ExperimentalCodecs) { $defines += '/DExperimentalCodecs' }
     if ($TestPackage) { $defines += '/DInstallerTest' }
     & $Compiler /Q @defines "$PSScriptRoot\CodecGuard.iss"
     if ($LASTEXITCODE) { throw 'Inno Setup compilation failed.' }

@@ -14,16 +14,25 @@ internal static class BluetoothTrace
         {
             if (e.ProviderGuid != Provider || e.EventName != "AvdtpSetConfigInfo") return;
 
-            bool Read(string name, out ulong value) =>
-                ulong.TryParse(e.PayloadByName(name)?.ToString(), out value);
-
-            if (Read("BTDeviceAddressRemote", out var address) &&
-                Read("ResultCode", out var result) &&
-                Read("A2dpStandardCodecId", out var codec) &&
-                Read("SampleRate", out var rate) &&
-                Negotiation.FromEvent(address, result, codec, rate, e.TimeStamp) is { } sample)
+            if (Decode(name => e.PayloadByName(name), e.TimeStamp) is { } sample)
                 publish(sample);
         };
+    }
+
+    internal static Negotiation? Decode(Func<string, object?> field, DateTimeOffset at)
+    {
+        bool Read(string name, out ulong value) => ulong.TryParse(field(name)?.ToString(), out value);
+        if (!Read("BTDeviceAddressRemote", out var address) || !Read("ResultCode", out var result) ||
+            !Read("A2dpStandardCodecId", out var codec) || !Read("SampleRate", out var rate))
+            return null;
+
+        ulong vendor = 0, vendorCodec = 0;
+        if (CodecCatalog.Experimental && codec == 0xff)
+        {
+            Read("A2dpVendorId", out vendor);
+            Read("A2dpVendorCodecId", out vendorCodec);
+        }
+        return Negotiation.FromEvent(address, result, codec, rate, at, vendor, vendorCodec);
     }
 
     public static TraceEventSession Start(Action<Negotiation> publish, Action<string> stopped)

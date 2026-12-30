@@ -37,7 +37,7 @@ internal static class DiagnosticTests
         activity.Insert(0, Entry(100, new(EventKind.Recovery, Recovery: RecoveryEvent.ReconnectFailed)));
         var report = DiagnosticReport.Capture(demo, DriverSnapshot.Simulation);
         check(report.Text.Contains("Device 1  ·  Connected  ·  SBC at 44100 Hz") &&
-            report.Text.Contains("Prefer AAC") && report.Text.Contains("Device 2  ·  Offline") &&
+            report.Text.Contains("Target · AAC") && report.Text.Contains("Device 2  ·  Offline") &&
             report.Text.Contains("Reconnect request failed"), "diagnostics include useful device and outcome data");
         string[] secrets = ["Alice", "example.org", "Users", "DE:AD", "DEADBEEF", "1234", container.ToString(),
             address.ToString(), "12:34:56", "2025-01-01", "Demo 1"];
