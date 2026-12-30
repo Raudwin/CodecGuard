@@ -10,6 +10,7 @@ internal static class RecoveryTests
         string message = "";
         bool deny = false, failRestore = false, capturing = false, captureError = false;
         RecoveryEvent kind = default;
+        int? error = null;
         RecoveryEngine Create()
         {
             drops = reconnects = 0;
@@ -25,7 +26,7 @@ internal static class RecoveryTests
                     reconnects++;
                     if (failRestore) throw new IOException();
                 };
-            }, (_, status, text) => { kind = status; message = text; },
+            }, (_, status, text, code) => { kind = status; message = text; error = code; },
                 () => captureError ? throw new IOException() : capturing ? "A microphone is in use" : null);
         }
 
@@ -162,7 +163,8 @@ internal static class RecoveryTests
         failRestore = true;
         Tick(9);
         Tick(40);
-        check(kind == RecoveryEvent.ReconnectFailed, "failed reconnect has a distinct diagnostic category");
+        check(kind == RecoveryEvent.ReconnectFailed && error == new IOException().HResult,
+            "failed reconnect reports a typed result and separate error code");
         check(reconnects == 1 && !engine.Pending && message.Contains("failed"), "reconnect failure stops the cycle");
 
         engine = Create();

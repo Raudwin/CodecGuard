@@ -7,14 +7,20 @@ public enum RecoveryEvent
     ControlUnavailable, ReconnectFailed, ConfirmationTimeout, RetryLimit
 }
 
+public delegate void RecoveryReporter(ulong id, RecoveryEvent kind, string message, int? error = null);
+
 // Serialized by the UI thread. Only a fresh live event can verify a reconnect.
 // One device at a time across the radio, with independent cooldowns by address.
-public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong, RecoveryEvent, string> report,
+public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryReporter report,
     Func<string?>? microphoneBlock = null)
 {
     public RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong, string> report,
         Func<string?>? microphoneBlock = null)
-        : this(disconnect, (id, _, text) => report(id, text), microphoneBlock) { }
+        : this(disconnect, (id, _, text, _) => report(id, text), microphoneBlock) { }
+
+    public RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong, RecoveryEvent, string> report,
+        Func<string?>? microphoneBlock = null)
+        : this(disconnect, (id, kind, text, _) => report(id, kind, text), microphoneBlock) { }
 
     private enum Phase { Waiting, Disconnected, Verifying }
     private readonly Dictionary<ulong, DateTimeOffset> cooldown = [];
@@ -127,14 +133,22 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong,
             phase = Phase.Verifying;
             due = now.AddSeconds(22);
             try { reconnect(); }
-            catch (Exception) { Fail(now, RecoveryEvent.ReconnectFailed, "Reconnect failed · Check Windows Bluetooth settings"); return; }
+            catch (Exception ex)
+            {
+                Fail(now, RecoveryEvent.ReconnectFailed, "Reconnect failed · Check Windows Bluetooth settings", ex.HResult);
+                return;
+            }
             report(id, RecoveryEvent.ReconnectRequested, "Reconnect requested · Waiting for codec confirmation");
             return;
         }
         if (now - due > TimeSpan.FromSeconds(5)) { Cancel("Retry expired"); return; }
         try { restore = disconnect(id); }
         catch (InvalidOperationException ex) { Fail(now, RecoveryEvent.ControlUnavailable, ex.Message); return; }
-        catch (Exception) { Fail(now, RecoveryEvent.ControlUnavailable, "Unable to verify or control Windows audio"); return; }
+        catch (Exception ex)
+        {
+            Fail(now, RecoveryEvent.ControlUnavailable, "Unable to verify or control Windows audio", ex.HResult);
+            return;
+        }
         requested = now;
         attempts++;
         phase = Phase.Disconnected;
@@ -151,32 +165,34 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong,
     {
         if (!Pending) return;
         var outcome = RecoveryEvent.Canceled;
+        int? error = null;
         // Never abandon a disconnect we initiated, even on exit or cancellation.
         if (restore != null)
         {
             try { restore(); reason += " · Reconnect requested"; }
-            catch (Exception)
+            catch (Exception ex)
             {
+                error = ex.HResult;
                 outcome = RecoveryEvent.ReconnectFailed;
                 reason += " · Reconnect failed, check Windows Bluetooth settings";
             }
         }
-        Finish(outcome, reason);
+        Finish(outcome, reason, error);
     }
 
-    private void Fail(DateTimeOffset now, RecoveryEvent outcome, string reason)
+    private void Fail(DateTimeOffset now, RecoveryEvent outcome, string reason, int? error = null)
     {
         cooldown[Active!.Value] = now.AddMinutes(Settings.CooldownMinutes);
-        Finish(outcome, reason + $" · Paused for {Settings.CooldownMinutes} min");
+        Finish(outcome, reason + $" · Paused for {Settings.CooldownMinutes} min", error);
     }
 
-    private void Finish(RecoveryEvent outcome, string message)
+    private void Finish(RecoveryEvent outcome, string message, int? error = null)
     {
         ulong id = Active!.Value;
         restore = null;
         Active = null;
         attempts = 0;
         phase = Phase.Waiting;
-        report(id, outcome, message);
+        report(id, outcome, message, error);
     }
 }

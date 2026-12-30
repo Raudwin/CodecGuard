@@ -45,5 +45,10 @@ internal static class MonitorTests
         app.LiveSample(new(1, Codec.Aac, 48000, now.AddSeconds(3)));
         check(device.Latest?.Codec == Codec.Aac && !app.Recovering,
             "fresh post-resume events can update the device");
+        var report = DiagnosticReport.Capture(app, DriverSnapshot.Simulation).Text;
+        check(report.Contains("Trace connections restored in Activity: 1") &&
+            report.Contains("Trace connection lost") && report.Contains("Monitoring resumed") &&
+            report.Contains("Negotiated AAC at 48000 Hz") && !report.Contains("Simulated pipe closure"),
+            "monitor reports trace restoration and resume without free-form helper errors");
     }
 }

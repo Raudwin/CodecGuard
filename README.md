@@ -40,9 +40,13 @@ This option is **off by default**. With it enabled, a fresh preferred codec even
 
 Open **About → Diagnostics** or **Settings → Diagnostics**. Review the report and choose **Save as text…** to save a UTF-8 `.txt` file. The preview stays fixed while monitoring continues. **Refresh preview** takes a new snapshot. Leaving the page discards the preview. CodecGuard never uploads the file.
 
-The report includes the app and .NET versions, Windows build, process architecture, monitoring status, recovery settings, and each numbered device’s connection, last observed codec, standard sample rate and preference. It includes up to five recent recovery events from Activity as fixed descriptions. Device numbers are local to the preview and may change after a refresh.
+The report includes the app and .NET versions, Windows build, process architecture, monitoring status, recovery settings, and each numbered device’s connection, last observed codec, standard sample rate and preference. Device numbers are local to the preview and may change after a refresh.
 
-CodecGuard excludes names, Bluetooth addresses, profile hashes, paths, timestamps, microphone activity, raw logs and error messages. Review the technical details before sharing the file. The report can still reveal your software versions, settings and number of devices.
+- **Bluetooth hardware and drivers** lists recognized adapter vendors, shared USB or PCI model codes, adapter driver versions and the installed Windows A2DP driver file version. Windows is queried only when opening or refreshing diagnostics. Missing properties and timeouts leave the rest of the report available. Simulation skips hardware lookup.
+- **Event timeline** shows the last 30 eligible events from Activity, oldest first. Elapsed seconds start at the first event shown and reflect when CodecGuard processed each event. Look for connections, codec negotiations, preference changes, recovery steps, discovery failures, trace interruptions and suspend/resume. Recovery duration appears when both the start and end are visible. Only selected Windows error codes are included. The restoration count covers trace connections restored in the retained Activity history.
+- **Clear history** in Activity removes the events from future reports. An exported file stays on disk until you delete it.
+
+CodecGuard excludes personal and headphone names, Bluetooth addresses, device instance paths, serial numbers, profile hashes, wall-clock times, microphone activity, raw logs and exception text. Review the preview before sharing. The combination of hardware model, software versions, settings and event intervals may still be distinctive.
 
 ## Try two simulated headsets
 
@@ -108,6 +112,8 @@ dotnet run --project tests/CodecGuard.Tests -c Release
 ~~~
 
 This console test runner checks event decoding, per-device preferences, retry limits, stale events, and the tray on an interactive Windows desktop. It briefly creates and closes a demo tray icon. A failed check exits with an error.
+
+Append **--drivers** after the argument separator for a read-only check of the sanitized Bluetooth adapter and driver section. It does not open the tray, reconnect devices or save a report.
 
 Append --discover after the argument separator for a live tray discovery check. It requires a paired Classic audio sink, prints friendly names locally and leaves connections alone.
 

@@ -3,6 +3,12 @@ using CodecGuard.Core;
 using CodecGuard.Tray;
 using Microsoft.Diagnostics.Tracing;
 
+if (args.Contains("--drivers"))
+{
+    Console.WriteLine(DriverSnapshot.ReadAsync(CancellationToken.None).GetAwaiter().GetResult().Text);
+    return;
+}
+
 if (args.Contains("--benchmark"))
 {
     var benchmark = new Thread(() => ResourceBenchmark.Run(args.Where(arg => arg != "--benchmark")));
@@ -132,14 +138,31 @@ var ui = new Thread(() =>
         if (args.Contains("--discover"))
         {
             using var live = new MonitorContext(demo: false);
+            using var form = new Dashboard(live)
+            {
+                StartPosition = FormStartPosition.Manual,
+                Location = new Point(-16000, -16000),
+                ShowInTaskbar = false
+            };
+            form.Show();
+            form.Navigate(Page.Diagnostics);
+            form.Navigate(Page.About);
+            form.Navigate(Page.Diagnostics);
+            string? hardware = null;
+            string? Hardware() => form.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<Surface>())
+                .Select(s => s.AccessibleName).FirstOrDefault(name => name?.StartsWith("Bluetooth hardware and drivers") == true);
             using var wait = new System.Windows.Forms.Timer { Interval = 100 };
             var deadline = Environment.TickCount64 + 15000;
             wait.Tick += (_, _) =>
             {
-                if (live.Devices.Count > 0 || Environment.TickCount64 >= deadline) live.ExitThread();
+                hardware = Hardware();
+                if ((live.Devices.Count > 0 && hardware != null) || Environment.TickCount64 >= deadline)
+                    live.ExitThread();
             };
             wait.Start();
             System.Windows.Forms.Application.Run(live);
+            Check(hardware is { } info && !info.Contains("Simulation") && !info.Contains("Driver information unavailable"),
+                "live diagnostics completes after leaving and reopening the preview");
             foreach (var device in live.Devices.Values) Console.WriteLine(device.Text);
             Check(live.Devices.Count > 0 && live.Devices.Values.All(d => d.Discovered),
                 "live paired audio devices reached the tray");

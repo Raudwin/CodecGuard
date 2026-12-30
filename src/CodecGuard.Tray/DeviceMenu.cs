@@ -9,6 +9,8 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     private readonly ToolStripItem details;
     private readonly ProfileStore? store;
     private readonly ToolStripMenuItem automatic = new("Automatic recovery");
+    // Links in-memory timeline entries without retaining an address or a UI object.
+    internal object TimelineKey { get; } = new();
     public ulong Address { get; }
     public bool RecoveryEnabled => automatic.Checked;
     internal bool NeedsRetry => RecoveryEnabled && Connected == true &&

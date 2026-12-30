@@ -104,9 +104,10 @@ internal sealed class MonitorContext : ApplicationContext
         dashboard?.RequestUpdate();
     }
 
-    private void Log(DeviceMenu? device, string message, RecoveryEvent? recoveryEvent = null)
+    private void Log(DeviceMenu? device, string message, TimelineEvent detail = default)
     {
-        activity.Insert(0, new(DateTimeOffset.Now, device?.DeviceName ?? "CodecGuard", message, recoveryEvent));
+        activity.Insert(0, new(DateTimeOffset.Now, device?.DeviceName ?? "CodecGuard", message,
+            device?.TimelineKey, Environment.TickCount64, detail));
         if (activity.Count > 100) activity.RemoveAt(100);
         dashboard?.RequestUpdate();
     }
@@ -242,7 +243,7 @@ internal sealed class MonitorContext : ApplicationContext
     {
         traceRetry.Ready(Environment.TickCount64);
         TraceAvailable = true;
-        if (traceInterrupted) Log(null, "Codec monitoring restored");
+        if (traceInterrupted) Log(null, "Codec monitoring restored", new(EventKind.TraceRestored));
         traceInterrupted = false;
         tracing.Text = "Codec monitoring active";
         tracing.ToolTipText = "";
@@ -255,7 +256,7 @@ internal sealed class MonitorContext : ApplicationContext
         if (TraceAvailable)
         {
             traceInterrupted = true;
-            Log(null, "Codec monitoring interrupted");
+            Log(null, "Codec monitoring interrupted", new(EventKind.TraceLost));
             foreach (var item in devices.Values) item.ClearSession();
         }
         TraceAvailable = false;
@@ -347,11 +348,11 @@ internal sealed class MonitorContext : ApplicationContext
         dashboard?.RequestUpdate();
     }
 
-    private void OnRecoveryStatus(ulong address, RecoveryEvent kind, string message)
+    private void OnRecoveryStatus(ulong address, RecoveryEvent kind, string message, int? error = null)
     {
         if (!devices.TryGetValue(address, out var item)) return;
         item.Report(message);
-        Log(item, message, kind);
+        Log(item, message, new(EventKind.Recovery, Recovery: kind, Error: error));
         if (Settings.Notify && recovery.Pending && kind == RecoveryEvent.Scheduled)
             tray.ShowBalloonTip(3000, "CodecGuard", message, ToolTipIcon.Info);
     }
@@ -374,6 +375,7 @@ internal sealed class MonitorContext : ApplicationContext
 
     internal void SuspendMonitoring()
     {
+        Log(null, "Monitoring suspended", new(EventKind.Suspended));
         suspended = true;
         traceRetry.Stop();
         discoveryRetry.Stop();
@@ -386,6 +388,7 @@ internal sealed class MonitorContext : ApplicationContext
 
     internal void ResumeMonitoring(DateTimeOffset resumed)
     {
+        Log(null, "Monitoring resumed", new(EventKind.Resumed));
         suspended = false;
         acceptAfter = resumed;
         StopRecovery("Resumed from sleep");
@@ -415,6 +418,7 @@ internal sealed class MonitorContext : ApplicationContext
             if (generation != current) return;
             ++generation;
             inventoryReady = false;
+            Log(null, "Device discovery stopped", new(EventKind.DiscoveryStopped));
             StopRecovery("Device discovery stopped");
             discovery?.Dispose();
             discovery = null;
@@ -471,7 +475,8 @@ internal sealed class MonitorContext : ApplicationContext
             bool? previous = item.Connected;
             item.UpdateDevice(label, d.Connected);
             if (previous.HasValue && previous != d.Connected)
-                Log(item, d.Connected ? "Connected" : "Disconnected");
+                Log(item, d.Connected ? "Connected" : "Disconnected",
+                    new(d.Connected ? EventKind.Connected : EventKind.Disconnected));
         }
         SyncRecovery();
         SetStatus(list.Length == 0 ? "No paired audio devices found" :
@@ -515,10 +520,12 @@ internal sealed class MonitorContext : ApplicationContext
             UpdateLegacy();
             SyncRecovery();
             Log(item, item.Preferred == Codec.Unknown ? "Monitor only" :
-                $"Prefer {item.Preferred.ToString().ToUpperInvariant()} · Recovery {(item.RecoveryEnabled ? "on" : "off")}");
+                $"Prefer {item.Preferred.ToString().ToUpperInvariant()} · Recovery {(item.RecoveryEnabled ? "on" : "off")}",
+                new(EventKind.Preference, item.Preferred, Automatic: item.RecoveryEnabled));
         };
         item.Observed += sample => Log(item,
-            $"{sample.Codec.ToString().ToUpperInvariant()} · {sample.SampleRate / 1000d:0.#} kHz · {item.Verdict}");
+            $"{sample.Codec.ToString().ToUpperInvariant()} · {sample.SampleRate / 1000d:0.#} kHz · {item.Verdict}",
+            new(EventKind.Negotiation, sample.Codec, sample.SampleRate));
         devices.Add(address, item);
         menu.Items.Insert(menu.Items.Count - (demo ? 1 : 2), item);
         if (demo)
@@ -557,4 +564,15 @@ internal sealed class MonitorContext : ApplicationContext
     }
 }
 
-internal sealed record ActivityEntry(DateTimeOffset Time, string Device, string Message, RecoveryEvent? RecoveryEvent = null);
+internal sealed record ActivityEntry(DateTimeOffset Time, string Device, string Message,
+    object? DeviceKey, long Tick, TimelineEvent Detail);
+
+internal enum EventKind
+{
+    Private, Connected, Disconnected, Negotiation, Preference, Recovery,
+    TraceLost, TraceRestored, Suspended, Resumed, DiscoveryStopped
+}
+
+// Default is private. New log messages stay out of exports unless explicitly classified.
+internal readonly record struct TimelineEvent(EventKind Kind, Codec Codec = Codec.Unknown,
+    int SampleRate = 0, bool Automatic = false, RecoveryEvent? Recovery = null, int? Error = null);

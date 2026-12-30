@@ -202,11 +202,13 @@ internal static class DashboardTests
         Application.DoEvents();
         CheckProjectLinks();
         Snapshot(form, "about");
+        demo.Devices[2].Choose(Codec.Aac);
+        demo.AddSample(new(2, Codec.Aac, 48000, DateTimeOffset.Now));
         Click("Diagnostics");
         string PreviewText() => string.Join("\r\n\r\n", Items().Select(c => c.AccessibleName!)
             .Where(s => s.Contains("\r\n"))) + "\r\n";
         var snapshot = PreviewText();
-        check(snapshot == DiagnosticReport.Capture(demo).Text && snapshot.Contains("Simulation") &&
+        check(snapshot == DiagnosticReport.Capture(demo, DriverSnapshot.Simulation).Text && snapshot.Contains("Simulation") &&
             Items().Any(c => c.AccessibleName == "Save as text…" && c.TabStop),
             "About opens a complete diagnostic preview before saving");
         Snapshot(form, "diagnostics");
@@ -282,7 +284,7 @@ internal static class DashboardTests
         form.Size = form.MinimumSize;
         Application.DoEvents();
         Snapshot(form, "diagnostics-light-small");
-        check(PreviewText() == DiagnosticReport.Capture(demo).Text, "light preview keeps all sections at minimum size");
+        check(PreviewText() == DiagnosticReport.Capture(demo, DriverSnapshot.Simulation).Text, "light preview keeps all sections at minimum size");
         Click("Back");
         check(Items().Any(c => c.AccessibleName == "Quick start"), "diagnostics returns to Settings when opened there");
         form.ClientSize = new Size(910, 685);

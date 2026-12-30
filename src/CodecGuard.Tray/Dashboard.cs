@@ -202,9 +202,8 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         ClosePicker(false);
         if (destination == Page.Diagnostics && page != Page.Diagnostics)
             diagnosticsOrigin = page == Page.Settings ? Page.Settings : Page.About;
-        preview = destination == Page.Diagnostics ? DiagnosticReport.Capture(app) : null;
-        exportSucceeded = null;
         page = destination;
+        ResetPreview();
         selected = device;
         resetScroll = true;
         rail.Invalidate(true);
@@ -620,6 +619,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         if (disposing)
         {
             ClosePicker(false);
+            driverQuery?.Cancel();
             tips.Dispose();
             Fonts.Dispose();
         }

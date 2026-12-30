@@ -6,6 +6,30 @@ internal sealed partial class Dashboard
     private DiagnosticReport? preview;
     private bool? exportSucceeded;
 
+    private CancellationTokenSource? driverQuery;
+
+    private void ResetPreview()
+    {
+        driverQuery?.Cancel();
+        preview = null;
+        exportSucceeded = null;
+        if (page != Page.Diagnostics) return;
+        if (app.Demo) preview = DiagnosticReport.Capture(app, DriverSnapshot.Simulation);
+        else LoadPreview();
+    }
+
+    private async void LoadPreview()
+    {
+        using var request = new CancellationTokenSource();
+        driverQuery = request;
+        var drivers = await DriverSnapshot.ReadAsync(request.Token);
+        if (driverQuery != request) return;
+        driverQuery = null;
+        if (request.IsCancellationRequested || IsDisposed) return;
+        preview = DiagnosticReport.Capture(app, drivers);
+        RequestUpdate();
+    }
+
     private void Diagnostics()
     {
         if (width > 740)
@@ -13,9 +37,13 @@ internal sealed partial class Dashboard
             x += (width - 740) / 2;
             width = 740;
         }
-        var report = preview!;
         Header("Diagnostics preview", "Back", () => Navigate(diagnosticsOrigin));
-        Note("Names, IDs and raw logs are excluded. Nothing is uploaded.");
+        if (preview is not { } report)
+        {
+            Note("Reading Bluetooth driver versions…");
+            return;
+        }
+        Note("Names, unique IDs and raw logs are excluded. Nothing is uploaded.");
         Columns(() => Command("Refresh preview", () => Navigate(Page.Diagnostics),
                 "Replace this preview with a new snapshot of the current session."),
             () => Command("Save as text…", () => SaveDiagnostics(report), "Save exactly the report shown below.", true), 0, 10);
