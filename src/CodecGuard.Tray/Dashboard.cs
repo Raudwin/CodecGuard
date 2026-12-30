@@ -308,6 +308,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         rail.Invalidate(true);
         if (selected?.IsDisposed == true) selected = null;
         if (app.Recovering || resetScroll || page != Page.Settings) ClosePicker(false);
+        cooldownRefresh?.Stop();
         int offset = resetScroll ? 0 : scroll.Offset;
         resetScroll = false;
         int available = (int)(body.Width * 96d / DeviceDpi);
@@ -357,6 +358,8 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         if (guide.SaveFailed) Note("Could not save quick start progress on this PC.", true);
         var main = Ordered.FirstOrDefault(d => d.Connected != false);
         Hero(main);
+        foreach (var device in Ordered.Where(d => d.ConnectionWarning != null))
+            ConnectionHelp(device);
         if (!app.Demo && !app.TraceAvailable)
             Note(app.TraceStatus, true);
         else if (app.LegacyActive && app.HasAutomatic) Note("Recovery paused while AAC Guard is running.", true);
@@ -452,6 +455,39 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         }, click, 6, tip);
     }
 
+    private System.Windows.Forms.Timer? cooldownRefresh;
+
+    private void ConnectionHelp(DeviceMenu device)
+    {
+        const string action = "Open Bluetooth settings";
+        string warning = device.ConnectionWarning!;
+        string text = $"{device.DeviceName} · {warning}";
+        Row($"{text} {action}", 66, c =>
+        {
+            c.Card();
+            c.Symbol("\uE7BA", 10, 17, 32, 17, c.P.Warning);
+            c.Text(device.DeviceName, 50, 7, c.W - 220, 24, 14, c.P.Ink, true);
+            c.Text(warning, 50, 31, c.W - 220, 25, 13, c.P.Warning);
+            c.Text("Bluetooth settings", c.W - 160, 0, 122, c.H, 13, c.P.Accent, true, true);
+            c.Symbol("\uE8A7", c.W - 38, 18, 30, 14, c.P.Accent);
+        }, () => OpenLink("ms-settings:bluetooth"), tip: $"{action}\n{text}");
+    }
+
+    private bool ShowCooldown(DeviceMenu device)
+    {
+        if (app.CooldownUntil(device) is not { } end) return false;
+        Note($"Retries paused until {end.LocalDateTime:T}", tip: "Only this device is paused. Expiry never disconnects it.");
+        // One wake-up only while this page is visible. No background polling.
+        if (cooldownRefresh == null)
+        {
+            cooldownRefresh = new();
+            cooldownRefresh.Tick += (_, _) => { cooldownRefresh.Stop(); RequestUpdate(); };
+        }
+        cooldownRefresh.Interval = (int)Math.Clamp((end - DateTimeOffset.Now).TotalMilliseconds + 100, 100, int.MaxValue);
+        cooldownRefresh.Start();
+        return true;
+    }
+
     private void DevicePage()
     {
         if (selected == null)
@@ -470,6 +506,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         var device = selected;
         Header("Device preferences", "All devices", () => Navigate(Page.Devices));
         Hero(device);
+        if (device.ConnectionWarning != null) ConnectionHelp(device);
         Columns(() =>
         {
             Section("Codec preference", "Choosing a codec alone only previews recovery. Windows picks the codec.");
@@ -490,13 +527,13 @@ internal sealed partial class Dashboard : Form, IStyledWindow
                     device.Preferred == Codec.Unknown ? "Choose a preferred codec first." :
                     "Retry future fallback connections for this device. Playback may switch to speakers.");
                 if (app.Recovering) Command("Cancel retry", () => app.StopRecovery("Recovery canceled"));
-                else if (app.CanRetry(device))
+                else if (device.RecoveryEnabled && !ShowCooldown(device) && app.CanRetry(device))
                     Command(device.RetryLabel, () => app.RequestRetry(device),
                         "Retry now using your recovery settings. This interrupts audio. Windows chooses the final codec.", true);
                 if (device.RecoveryEnabled && !app.TraceAvailable) Note("Monitoring unavailable", true, app.TraceStatus);
                 else if (device.RecoveryEnabled && app.LegacyActive) Note("AAC Guard is running", true);
             }
-            if (device.Verdict is not ("Waiting for next negotiation" or "Observed only" or "Observed" or "Waiting for data"))
+            if (device.ConnectionWarning == null && device.Verdict is not ("Waiting for next negotiation" or "Observed only" or "Observed" or "Waiting for data"))
                 Note(device.Verdict);
         }, 1020);
     }
@@ -594,7 +631,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             Section("Automatic recovery", "Shared by devices with recovery enabled. Microphone use blocks retries for another 15 seconds after capture ends.");
             if (app.Recovering) Note("Recovery settings are locked during a retry.");
             Pick("Maximum attempts", settings.Attempts, [1, 2], defaults.Attempts, 1, Preferences.MaxAttempts, "",
-                v => app.UpdateSettings(settings with { Attempts = v }), "Stop after this many unsuccessful reconnect attempts.");
+                v => app.UpdateSettings(settings with { Attempts = v }), "Each reconnect request counts, including a retry after Windows rejects a connection.");
             Pick("Wait before disconnecting", settings.GraceSeconds, [2, 4, 8], defaults.GraceSeconds,
                 Preferences.MinGrace, Preferences.MaxDelay, " s",
                 v => app.UpdateSettings(settings with { GraceSeconds = v }), "Time to cancel a retry before Bluetooth audio disconnects.");
@@ -620,6 +657,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         {
             ClosePicker(false);
             driverQuery?.Cancel();
+            cooldownRefresh?.Dispose();
             tips.Dispose();
             Fonts.Dispose();
         }

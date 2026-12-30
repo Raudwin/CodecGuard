@@ -4,7 +4,7 @@ namespace CodecGuard.Core;
 public enum RecoveryEvent
 {
     Scheduled, Disconnected, ReconnectRequested, Verified, Canceled, Skipped, Cooldown,
-    ControlUnavailable, ReconnectFailed, ConfirmationTimeout, RetryLimit
+    ControlUnavailable, ReconnectFailed, ConfirmationTimeout, RetryLimit, ReconnectRetryScheduled
 }
 
 public delegate void RecoveryReporter(ulong id, RecoveryEvent kind, string message, int? error = null);
@@ -12,7 +12,7 @@ public delegate void RecoveryReporter(ulong id, RecoveryEvent kind, string messa
 // Serialized by the UI thread. Only a fresh live event can verify a reconnect.
 // One device at a time across the radio, with independent cooldowns by address.
 public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryReporter report,
-    Func<string?>? microphoneBlock = null)
+    Func<string?>? microphoneBlock = null, Func<ulong, bool>? canRepeatReconnect = null)
 {
     public RecoveryEngine(Func<ulong, Action> disconnect, Action<ulong, string> report,
         Func<string?>? microphoneBlock = null)
@@ -22,7 +22,7 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
         Func<string?>? microphoneBlock = null)
         : this(disconnect, (id, kind, text, _) => report(id, kind, text), microphoneBlock) { }
 
-    private enum Phase { Waiting, Disconnected, Verifying }
+    private enum Phase { Waiting, Disconnected, ReconnectRetry, Verifying }
     private readonly Dictionary<ulong, DateTimeOffset> cooldown = [];
     private readonly Dictionary<ulong, DateTimeOffset> last = [];
     private Phase phase;
@@ -30,6 +30,7 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
     private DateTimeOffset due, requested;
     private Codec target;
     private int attempts;
+    private bool retryUsed;
 
     public event Action<ulong>? Recovered;
     public Preferences Settings { get; private set; } = new();
@@ -42,6 +43,8 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
 
     public ulong? Active { get; private set; }
     public bool Pending => Active.HasValue;
+    public DateTimeOffset? CooldownUntil(ulong id, DateTimeOffset now) =>
+        cooldown.TryGetValue(id, out var end) && end > now ? end : null;
 
     public void Observe(Negotiation sample, Codec preferred, DateTimeOffset now)
     {
@@ -56,10 +59,19 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
         }
         if (Active.HasValue && target != preferred)
         {
-            Cancel("Preference changed");
+            Cancel("Preference changed", now);
             return;
         }
-        if (phase == Phase.Disconnected && sample.At <= requested) return;
+        if (Pending && phase == Phase.ReconnectRetry)
+        {
+            // A negotiation after a rejected request means the device already came back.
+            // It cannot verify a successful command or authorize another disconnect.
+            if (sample.At <= requested) return;
+            if (sample.Codec != target) cooldown[id] = now.AddMinutes(Settings.CooldownMinutes);
+            Finish(RecoveryEvent.Canceled, "New codec observed · Reconnect retry canceled");
+            return;
+        }
+        if (Pending && phase == Phase.Disconnected && sample.At <= requested) return;
         if (phase == Phase.Verifying && Pending)
         {
             if (sample.At <= requested) return;
@@ -67,7 +79,7 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
         }
         if (preferred is not (Codec.Aac or Codec.Sbc) || sample.Codec is not (Codec.Aac or Codec.Sbc))
         {
-            Cancel("Unknown codec or monitoring only");
+            Cancel("Unknown codec or monitoring only", now);
             return;
         }
         if (sample.Codec == preferred)
@@ -75,7 +87,7 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
             if (Pending)
             {
                 bool verified = phase == Phase.Verifying;
-                if (phase == Phase.Disconnected) { Cancel("Preferred codec detected"); return; }
+                if (phase == Phase.Disconnected) { Cancel("Preferred codec detected", now); return; }
                 Finish(verified ? RecoveryEvent.Verified : RecoveryEvent.Canceled,
                     verified ? "Preferred codec verified after reconnect" : "Preferred codec detected · Retry canceled");
                 if (verified) Recovered?.Invoke(id);
@@ -96,18 +108,15 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
 
     private void Schedule(ulong id, Codec preferred, DateTimeOffset now)
     {
-        if (now < cooldown.GetValueOrDefault(id))
+        if (CooldownUntil(id, now) != null)
         {
-            report(id, RecoveryEvent.Cooldown, "Recovery paused · In cooldown");
+            report(id, RecoveryEvent.Cooldown, "Retry skipped during cooldown");
             return;
         }
         if (attempts >= Settings.Attempts) { Fail(now, RecoveryEvent.RetryLimit, "Fallback after retry limit"); return; }
         // Skip a fallback seen during a call, even if capture ends during the grace period.
         // WindowsAudio checks again just before the actual disconnect.
-        string? reason;
-        try { reason = microphoneBlock?.Invoke(); }
-        catch (Exception) { reason = "Cannot verify microphone status"; }
-        if (reason != null)
+        if (MicrophoneBlock() is { } reason)
         {
             string blocked = "Recovery skipped · " + reason;
             if (Pending) Fail(now, RecoveryEvent.Skipped, blocked);
@@ -121,26 +130,64 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
         report(id, RecoveryEvent.Scheduled, $"Retry {attempts + 1} of {Settings.Attempts} in {Settings.GraceSeconds} seconds");
     }
 
+    private string? MicrophoneBlock()
+    {
+        try { return microphoneBlock?.Invoke(); }
+        catch (Exception) { return "Cannot verify microphone status"; }
+    }
+
+    private bool MayRepeat(ulong id)
+    {
+        try { return (canRepeatReconnect?.Invoke(id) ?? true) && MicrophoneBlock() == null; }
+        catch (Exception) { return false; }
+    }
+
+    private static bool Retryable(Exception error) =>
+        error is (IOException or System.Runtime.InteropServices.COMException or System.ComponentModel.Win32Exception) &&
+        error is not System.ComponentModel.Win32Exception { NativeErrorCode: 5 or 50 or 87 } &&
+        (uint)error.HResult is not (0x80070005 or 0x80070057 or 0x80004001 or 0x80004002 or 0x80070032);
+
+    private void Reconnect(ulong id, DateTimeOffset now)
+    {
+        bool repeating = phase == Phase.ReconnectRetry;
+        if (repeating)
+        {
+            if (now - due > TimeSpan.FromSeconds(5) || !MayRepeat(id))
+            {
+                Fail(now, RecoveryEvent.ReconnectFailed, "Reconnect retry blocked · Check Bluetooth settings");
+                return;
+            }
+            attempts++;
+        }
+
+        // Reuse only the reconnect action captured for this exact endpoint. A second
+        // request consumes an attempt, but never calls disconnect or resolves a new target.
+        requested = now;
+        try { restore!(); }
+        catch (Exception ex)
+        {
+            if (!retryUsed && attempts < Settings.Attempts && Retryable(ex))
+            {
+                retryUsed = true;
+                phase = Phase.ReconnectRetry;
+                due = now.AddSeconds(Settings.ReconnectSeconds);
+                report(id, RecoveryEvent.ReconnectRetryScheduled,
+                    $"Reconnect failed · Retrying connection in {Settings.ReconnectSeconds} s", ex.HResult);
+            }
+            else Fail(now, RecoveryEvent.ReconnectFailed, "Reconnect failed · Check Bluetooth settings", ex.HResult);
+            return;
+        }
+        restore = null;
+        phase = Phase.Verifying;
+        due = now.AddSeconds(22);
+        report(id, RecoveryEvent.ReconnectRequested, "Reconnect requested · Waiting for codec confirmation");
+    }
+
     public void Tick(DateTimeOffset now)
     {
         if (Active is not ulong id || now < due) return;
         if (phase == Phase.Verifying) { Fail(now, RecoveryEvent.ConfirmationTimeout, "No fresh codec confirmation"); return; }
-        if (phase == Phase.Disconnected)
-        {
-            var reconnect = restore!;
-            restore = null;
-            requested = now;
-            phase = Phase.Verifying;
-            due = now.AddSeconds(22);
-            try { reconnect(); }
-            catch (Exception ex)
-            {
-                Fail(now, RecoveryEvent.ReconnectFailed, "Reconnect failed · Check Windows Bluetooth settings", ex.HResult);
-                return;
-            }
-            report(id, RecoveryEvent.ReconnectRequested, "Reconnect requested · Waiting for codec confirmation");
-            return;
-        }
+        if (phase is Phase.Disconnected or Phase.ReconnectRetry) { Reconnect(id, now); return; }
         if (now - due > TimeSpan.FromSeconds(5)) { Cancel("Retry expired"); return; }
         try { restore = disconnect(id); }
         catch (InvalidOperationException ex) { Fail(now, RecoveryEvent.ControlUnavailable, ex.Message); return; }
@@ -161,29 +208,34 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
         if (Active == address && phase == Phase.Waiting) Cancel("Device went offline");
     }
 
-    public void Cancel(string reason)
+    public void Cancel(string reason, DateTimeOffset? now = null)
     {
         if (!Pending) return;
-        var outcome = RecoveryEvent.Canceled;
-        int? error = null;
+        if (phase == Phase.ReconnectRetry)
+        {
+            // The first restoration was already attempted. Respect cancellation of the second.
+            Fail(now ?? DateTimeOffset.Now, RecoveryEvent.ReconnectFailed,
+                reason + " · Reconnect failed, check Bluetooth settings");
+            return;
+        }
         // Never abandon a disconnect we initiated, even on exit or cancellation.
         if (restore != null)
         {
             try { restore(); reason += " · Reconnect requested"; }
             catch (Exception ex)
             {
-                error = ex.HResult;
-                outcome = RecoveryEvent.ReconnectFailed;
-                reason += " · Reconnect failed, check Windows Bluetooth settings";
+                Fail(now ?? DateTimeOffset.Now, RecoveryEvent.ReconnectFailed,
+                    reason + " · Reconnect failed, check Bluetooth settings", ex.HResult);
+                return;
             }
         }
-        Finish(outcome, reason, error);
+        Finish(RecoveryEvent.Canceled, reason);
     }
 
     private void Fail(DateTimeOffset now, RecoveryEvent outcome, string reason, int? error = null)
     {
         cooldown[Active!.Value] = now.AddMinutes(Settings.CooldownMinutes);
-        Finish(outcome, reason + $" · Paused for {Settings.CooldownMinutes} min", error);
+        Finish(outcome, reason, error);
     }
 
     private void Finish(RecoveryEvent outcome, string message, int? error = null)
@@ -192,6 +244,7 @@ public sealed class RecoveryEngine(Func<ulong, Action> disconnect, RecoveryRepor
         restore = null;
         Active = null;
         attempts = 0;
+        retryUsed = false;
         phase = Phase.Waiting;
         report(id, outcome, message, error);
     }

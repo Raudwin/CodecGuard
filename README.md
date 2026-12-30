@@ -86,7 +86,16 @@ Open a device and choose **Prefer AAC** or **Prefer SBC**. Choosing a preference
 
 By default, a fresh, successful live SBC or AAC negotiation starts a four-second grace period if the codec differs from your preference. Before disconnecting, CodecGuard checks that the device is still paired and connected and that exactly one active A2DP endpoint matches the address and Windows device container. Other drivers or topology formats may be unsupported. Ambiguity, a failed lookup, or an active microphone session blocks the attempt. CodecGuard checks [active capture sessions](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-getsessionenumerator) when scheduling a retry and again just before disconnecting. It also blocks retries for **15 seconds after the last observed microphone use**. This covers brief capture gaps during Bluetooth changes. See [microphone protection](docs/tracing.md#microphone-protection) for limitations. A call without microphone activity can still be missed. Leave recovery disabled if uninterrupted playback matters.
 
-By default, CodecGuard waits five seconds before requesting a [Windows reconnect](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect) on the same filter. It waits up to 22 seconds for a fresh negotiation on that device. A confirmed fallback allows one more attempt. Failure or timeout starts a three-minute cooldown for that device. Only one recovery runs at a time. Unknown codecs do not trigger automatic recovery. Canceling or exiting in the middle of a disconnect requests immediate restoration. If Windows rejects the request, reconnect manually in Bluetooth settings.
+By default, CodecGuard waits five seconds before requesting a [Windows reconnect](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect) on the same filter. Only one recovery runs at a time. Unknown codecs do not trigger automatic recovery.
+
+### If recovery fails
+
+- **Windows rejects a request.** For a potentially temporary driver or I/O error, CodecGuard waits the configured reconnect delay and retries the same connection once without another disconnect. This uses one remaining attempt. Setting **Maximum attempts** to 1 disables this extra request. Access denied and unsupported requests stop immediately.
+- **Windows accepts a request.** CodecGuard waits up to 22 seconds for a fresh codec event from the same device. A confirmed fallback may start another disconnect if attempts remain. A timeout ends the cycle because playback may already be working.
+- **The headphones are still offline.** Open **Bluetooth settings** from the warning on the dashboard or device page and reconnect manually. Recovery notifications also cover failed reconnects and timeouts when enabled.
+- **Retries are paused.** The device page shows when the cooldown ends (three minutes by default). Other devices remain eligible. The end of a cooldown never triggers a disconnect on its own.
+
+If you cancel or exit after the disconnect and before the first reconnect request, CodecGuard immediately attempts to restore audio. Canceling during the delay after a rejected request stops the extra request. A fresh negotiation during that delay also cancels it. Only a fresh preferred codec event after an accepted request can trigger automatic exit.
 
 Demo, benchmarks and recording replay cannot issue Bluetooth control commands. In a live test with the separate trace helper, a soundcore Q20i negotiated SBC at 44.1 kHz and recovered to AAC at 48 kHz on the first retry. See [monitoring reliability](docs/tracing.md#monitoring-reliability) for the separate helper restart test.
 
@@ -149,7 +158,7 @@ Optional ETL paths after **--benchmark** preload recorded negotiations when live
 
 1. Validate physical reconnects, resume and live codec changes on more Windows Bluetooth adapters.
 2. Verify active calls and cancellation during reconnects on additional devices.
-3. Verify recovery after a failed Windows reconnect request.
+3. Validate reconnect rejection and timeout handling on physical adapters that exhibit those failures.
 4. Collect anonymized compatibility results before enabling additional codec families.
 
 The initial validation hardware is one soundcore Q20i. Simultaneous playback devices are tested in simulation.

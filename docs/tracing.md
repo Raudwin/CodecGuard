@@ -6,6 +6,12 @@ The installed tray starts the **CodecGuard Trace** scheduled task on demand. The
 
 The helper exits if no verified client connects within 15 seconds or the connected tray process terminates. The sign-in option only starts the normal tray. Never create a sign-in trigger for the elevated helper.
 
+## Reconnect failures
+
+A potentially temporary rejection starts one reconnect-only retry per recovery cycle when the attempt limit allows. The delayed request uses the original A2DP filter. CodecGuard rechecks the device address and container, saved consent, discovery, tracing, legacy guard and microphone protection. A timer more than five seconds late cannot send the extra request. A preferred codec observed after a rejected command and before the next request cancels the retry without triggering automatic exit.
+
+The diagnostic timeline keeps a rejected request with a scheduled retry inside the same recovery duration. It separates final rejection, confirmation timeout, and a confirmed fallback at the retry limit. Cooldown state is exported without the local clock time. Rejection tests use a simulated radio. A real Windows rejection has not been induced on the Q20i.
+
 ## Monitoring reliability
 
 The tray retries a failed helper connection or stopped device watcher after 3, 6, 15, 30, 60 and 120 seconds, then every five minutes. Each has an independent timer that stops when monitoring is healthy. After one minute of stable operation the next failure starts at three seconds again. **Refresh** can retry sooner. These delays are separate from the per-device Bluetooth reconnect limit.

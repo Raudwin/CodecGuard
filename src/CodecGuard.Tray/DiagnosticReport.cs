@@ -32,7 +32,9 @@ internal sealed class DiagnosticReport
         string recovery = app.Demo || !app.RecoveryAllowed ? "Disabled" :
             !app.HasAutomatic ? "Monitor only" : app.LegacyActive ? "Paused by another guard" :
             app.Suspended || !app.TraceAvailable || !app.InventoryReady ? "Paused" :
-            app.Recovering ? "In progress" : "Ready";
+            app.Recovering ? "In progress" :
+            app.Devices.Values.Where(d => d.RecoveryEnabled).All(d => app.CooldownUntil(d) != null)
+                ? "Cooldown" : "Ready";
 
         var devices = new List<string>();
         var numbers = new Dictionary<object, int>();
@@ -50,7 +52,9 @@ internal sealed class DiagnosticReport
                 ? $"{CodecName(sample.Codec)}{Rate(sample.SampleRate)}" : "Not observed";
             string preference = device.Preferred == Codec.Unknown ? "Monitor only" : $"Prefer {CodecName(device.Preferred)}";
             devices.Add($"Device {Number(device.TimelineKey)}  ·  {connection}  ·  {observed}");
-            devices.Add($"    {preference}  ·  Automatic recovery: {Toggle(device.RecoveryEnabled)}");
+            var automatic = device.RecoveryEnabled && app.CooldownUntil(device) != null
+                ? "In cooldown" : Toggle(device.RecoveryEnabled);
+            devices.Add($"    {preference}  ·  Automatic recovery: {automatic}");
         }
         var timeline = Timeline(app.Activity, Number);
         int restorations = app.Activity.Count(e => e.Detail.Kind == EventKind.TraceRestored);
@@ -100,7 +104,7 @@ internal sealed class DiagnosticReport
             {
                 label += ErrorCode(detail.Error);
                 if (detail.Recovery == RecoveryEvent.Scheduled) scheduled.TryAdd(key, entry.Tick);
-                else if (detail.Recovery is not (RecoveryEvent.Disconnected or RecoveryEvent.ReconnectRequested) &&
+                else if (detail.Recovery is not (RecoveryEvent.Disconnected or RecoveryEvent.ReconnectRequested or RecoveryEvent.ReconnectRetryScheduled) &&
                     scheduled.Remove(key, out long began))
                     label += FormattableString.Invariant($"  ·  {(entry.Tick - began) / 1000d:0.0} s total");
             }
@@ -142,6 +146,7 @@ internal sealed class DiagnosticReport
         RecoveryEvent.Scheduled => "Retry scheduled",
         RecoveryEvent.Disconnected => "Disconnect requested",
         RecoveryEvent.ReconnectRequested => "Reconnect requested",
+        RecoveryEvent.ReconnectRetryScheduled => "Reconnect rejected · Connection retry scheduled",
         RecoveryEvent.Verified => "Preferred codec verified",
         RecoveryEvent.Canceled => "Retry canceled",
         RecoveryEvent.Skipped => "Retry skipped",

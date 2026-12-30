@@ -9,12 +9,14 @@ internal static class RecoveryTests
         ulong lastDevice = 0;
         string message = "";
         bool deny = false, failRestore = false, capturing = false, captureError = false;
+        bool permissionDenied = false, eligible = true;
         RecoveryEvent kind = default;
         int? error = null;
         RecoveryEngine Create()
         {
             drops = reconnects = 0;
-            deny = failRestore = capturing = captureError = false;
+            deny = failRestore = capturing = captureError = permissionDenied = false;
+            eligible = true;
             message = "";
             return new RecoveryEngine(id =>
             {
@@ -24,10 +26,12 @@ internal static class RecoveryTests
                 return () =>
                 {
                     reconnects++;
+                    if (permissionDenied) throw new UnauthorizedAccessException();
                     if (failRestore) throw new IOException();
                 };
             }, (_, status, text, code) => { kind = status; message = text; error = code; },
-                () => captureError ? throw new IOException() : capturing ? "A microphone is in use" : null);
+                () => captureError ? throw new IOException() : capturing ? "A microphone is in use" : null,
+                id => eligible && id == lastDevice);
         }
 
         var engine = Create();
@@ -157,15 +161,102 @@ internal static class RecoveryTests
         Feed(196, Codec.Aac);
         check(!engine.Pending && drops == 1 && reconnects == 1 && message.Contains("verified"),
             "a fresh fallback after microphone cooldown can recover normally");
+        void RejectFirst(int limit = 2)
+        {
+            engine = Create();
+            engine.Configure(new Preferences(Attempts: limit));
+            Feed(0);
+            Tick(4);
+            failRestore = true;
+            Tick(9);
+        }
+
+        RejectFirst();
+        check(engine.Pending && kind == RecoveryEvent.ReconnectRetryScheduled && error == new IOException().HResult,
+            "transient rejection reports an intermediate error and holds the radio");
+        Tick(13);
+        check(drops == 1 && reconnects == 1, "reconnect-only retry respects the reconnect delay");
+        Tick(14);
+        Tick(40);
+        check(kind == RecoveryEvent.ReconnectFailed && error == new IOException().HResult &&
+            reconnects == 2 && drops == 1 && !engine.Pending, "failed restoration stops without another disconnect");
+        check(engine.CooldownUntil(1, At(40)) == At(194) && engine.CooldownUntil(2, At(40)) == null &&
+            engine.CooldownUntil(1, At(194)) == null, "terminal failure pauses only its own device until expiry");
+
+        int restored = 0;
+        RejectFirst();
+        engine.Recovered += _ => restored++;
+        engine.Offline(1);
+        Feed(10, Codec.Sbc, id: 2);
+        Feed(9, Codec.Aac, delay: 2);
+        failRestore = false;
+        Tick(14);
+        check(engine.Pending && kind == RecoveryEvent.ReconnectRequested && lastDevice == 1 &&
+            drops == 1 && reconnects == 2, "second request restores the original endpoint without disconnecting again");
+        Feed(13, Codec.Aac, delay: 2);
+        check(restored == 0 && engine.Pending, "sample predating second request cannot verify it");
+        Feed(16, Codec.Aac);
+        check(restored == 1 && kind == RecoveryEvent.Verified && !engine.Pending,
+            "fresh preferred codec verifies the second request once");
+
+        RejectFirst();
+        failRestore = false;
+        Tick(14);
+        Feed(15);
+        Tick(21);
+        check(kind == RecoveryEvent.RetryLimit && drops == 1 && reconnects == 2 && !engine.Pending,
+            "a reconnect-only retry consumes the remaining attempt");
+        RejectFirst(5);
+        Tick(14);
+        Tick(19);
+        check(!engine.Pending && drops == 1 && reconnects == 2, "high attempt limits cannot loop on rejection");
+        RejectFirst(1);
+        Tick(14);
+        check(!engine.Pending && reconnects == 1, "single-attempt profile never repeats a rejected request");
+
         engine = Create();
         Feed(0);
         Tick(4);
-        failRestore = true;
+        permissionDenied = true;
         Tick(9);
+        Tick(14);
+        check(!engine.Pending && reconnects == 1 && kind == RecoveryEvent.ReconnectFailed,
+            "access denied never retries automatically");
+        RejectFirst();
+        capturing = true;
+        Tick(14);
+        check(!engine.Pending && reconnects == 1 && kind == RecoveryEvent.ReconnectFailed,
+            "microphone protection covers the extra reconnect");
+        RejectFirst();
+        eligible = false;
+        Tick(14);
+        check(!engine.Pending && reconnects == 1, "lost eligibility suppresses delayed reconnect");
+        RejectFirst();
         Tick(40);
-        check(kind == RecoveryEvent.ReconnectFailed && error == new IOException().HResult,
-            "failed reconnect reports a typed result and separate error code");
-        check(reconnects == 1 && !engine.Pending && message.Contains("failed"), "reconnect failure stops the cycle");
+        check(!engine.Pending && reconnects == 1, "expired delayed reconnect is discarded");
+        RejectFirst();
+        engine.Cancel("Monitoring stopped", At(10));
+        Tick(14);
+        check(!engine.Pending && reconnects == 1 && engine.CooldownUntil(1, At(12)) == At(190),
+            "cancel after rejection never sends a delayed request");
+        RejectFirst();
+        engine.Recovered += _ => restored++;
+        Feed(11, Codec.Aac);
+        Tick(14);
+        check(!engine.Pending && reconnects == 1 && restored == 1 && kind == RecoveryEvent.Canceled,
+            "spontaneous return suppresses the extra command and cannot trigger auto-exit");
+        RejectFirst();
+        Feed(11);
+        Tick(14);
+        Feed(16);
+        check(!engine.Pending && reconnects == 1 && drops == 1 && kind == RecoveryEvent.Cooldown,
+            "spontaneous fallback during backoff cannot start another disconnect");
+        RejectFirst();
+        failRestore = false;
+        Tick(14);
+        Tick(36);
+        check(kind == RecoveryEvent.ConfirmationTimeout && !engine.Pending && reconnects == 2,
+            "a second accepted request gets a full confirmation window without a third command");
 
         engine = Create();
         engine.Recovered += _ => successes++;

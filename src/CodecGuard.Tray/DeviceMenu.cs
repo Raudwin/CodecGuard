@@ -16,7 +16,19 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     internal bool NeedsRetry => RecoveryEnabled && Connected == true &&
         Preferred is Codec.Aac or Codec.Sbc && Latest?.Codec != Preferred;
     internal string RetryLabel => $"Reconnect for {Preferred.ToString().ToUpperInvariant()}";
-    public void Report(string message) => verdict.Text = message;
+    internal string? ConnectionWarning { get; private set; }
+
+    internal void Report(string message, RecoveryEvent? kind = null)
+    {
+        if (kind == RecoveryEvent.Disconnected) ClearSession();
+        if (kind == RecoveryEvent.ReconnectFailed)
+            ConnectionWarning = "Windows couldn’t reconnect.";
+        else if (kind == RecoveryEvent.ConfirmationTimeout)
+            ConnectionWarning = "Codec unconfirmed. Check playback.";
+        else if (kind is RecoveryEvent.Scheduled or RecoveryEvent.Verified)
+            ConnectionWarning = null;
+        verdict.Text = message;
+    }
     private string label;
     private bool? connected;
     private Negotiation? latest;
@@ -109,6 +121,11 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     {
         label = name;
         if (!online && connected != false) ClearSession();
+        if (online && connected == false && ConnectionWarning != null)
+        {
+            ConnectionWarning = null;
+            verdict.Text = "Waiting for next negotiation";
+        }
         connected = online;
         // A negotiation can arrive just before the Windows connected notification.
         if (online && pending is { } sample)
@@ -123,7 +140,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
     {
         latest = pending = null;
         policy.SetPreference(policy.Preferred);
-        verdict.Text = "Waiting for next negotiation";
+        verdict.Text = ConnectionWarning ?? "Waiting for next negotiation";
         Render();
     }
 
@@ -141,6 +158,7 @@ internal sealed class DeviceMenu : ToolStripMenuItem
         if (sample.At <= latest?.At || sample.At <= pending?.At) return;
         if (connected == false) { pending = sample; return; }
         latest = sample;
+        ConnectionWarning = null;
         Render();
         verdict.Text = RecoveryEnabled ? "Observed" : policy.Observe(sample, DateTimeOffset.Now) switch
         {

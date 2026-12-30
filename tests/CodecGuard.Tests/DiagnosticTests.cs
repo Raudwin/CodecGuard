@@ -57,6 +57,8 @@ internal static class DiagnosticTests
             Entry(10200, new(EventKind.Recovery, Recovery: RecoveryEvent.Verified)),
             Entry(10000, new(EventKind.Negotiation, Codec.Aac, 48000)),
             Entry(9000, new(EventKind.Recovery, Recovery: RecoveryEvent.ReconnectRequested)),
+            Entry(6000, new(EventKind.Recovery, Recovery: RecoveryEvent.ReconnectRetryScheduled,
+                Error: unchecked((int)0x80004005))),
             Entry(4000, new(EventKind.Recovery, Recovery: RecoveryEvent.Disconnected)),
             Entry(2500, new(EventKind.Recovery, Recovery: RecoveryEvent.ReconnectFailed,
                 Error: unchecked((int)0x80070005)), other),
@@ -72,7 +74,7 @@ internal static class DiagnosticTests
             timeline.EndsWith("+10.2 s  ·  Device 1  ·  Preferred codec verified  ·  10.2 s total"),
             "timeline isolates devices, orders by observation and measures recovery with elapsed time");
         check(!secrets.Any(s => timeline.Contains(s, StringComparison.OrdinalIgnoreCase)) &&
-            !timeline.Contains("DEADBEEF") && timeline.Split(Environment.NewLine).Length == 8,
+            !timeline.Contains("DEADBEEF") && timeline.Contains("Connection retry scheduled (0x80004005)") && timeline.Split(Environment.NewLine).Length == 9,
             "private events, raw errors, unknown codes and absolute timestamps are omitted");
         demo.ClearActivity();
         demo.AddSample(new(address, (Codec)1234567, 987654321, DateTimeOffset.Now));

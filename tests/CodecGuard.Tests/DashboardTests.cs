@@ -291,6 +291,32 @@ internal static class DashboardTests
         form.Navigate(Page.Devices, demo.Devices[1]);
         Application.DoEvents();
         Snapshot(form, "device");
+        var offline = demo.Devices[1];
+        offline.Report("Attempt 1", RecoveryEvent.Disconnected);
+        check(offline.Latest == null, "starting a disconnect invalidates the previous codec");
+        offline.Report("Failed", RecoveryEvent.ReconnectFailed);
+        offline.UpdateDevice(offline.DeviceName, false);
+        form.RequestUpdate();
+        Application.DoEvents();
+        bool HasHelp(string reason) => Items().Any(item => item.TabStop &&
+            item.AccessibleName!.Contains(reason) && item.AccessibleName.Contains("Open Bluetooth settings"));
+        check(HasHelp("couldn’t reconnect"), "offline recovery failure offers Windows Bluetooth settings");
+        Snapshot(form, "recovery-failure");
+        Click("Dashboard");
+        check(HasHelp("couldn’t reconnect"), "reconnect warning survives device navigation");
+        offline.Report("No confirmation", RecoveryEvent.ConfirmationTimeout);
+        form.RequestUpdate();
+        Application.DoEvents();
+        check(HasHelp("Codec unconfirmed"), "missing codec confirmation is distinct from a failed request");
+        offline.UpdateDevice(offline.DeviceName, true);
+        check(offline.ConnectionWarning == null && offline.Latest == null,
+            "a new connection removes old warnings without inventing a codec");
+        offline.Report("No confirmation", RecoveryEvent.ConfirmationTimeout);
+        demo.AddSample(new(1, Codec.Aac, 48000, DateTimeOffset.Now));
+        form.RequestUpdate();
+        Application.DoEvents();
+        check(offline.ConnectionWarning == null && !HasHelp("Codec unconfirmed"),
+            "new negotiation clears stale recovery guidance");
         Click("Dashboard");
         form.Size = form.MinimumSize;
         using var bitmap = new Bitmap(form.Width, form.Height);

@@ -154,6 +154,7 @@ internal sealed partial class Dashboard
             GuideText("Windows selected your preferred codec. You’re ready to go.");
         else if (app.LegacyActive)
             Note("Recovery is paused while AAC Guard is running.", true);
+        else if (ShowCooldown(device)) return;
         else if (app.CanRetry(device))
         {
             GuideText("You can retry now or wait for the next connection. A retry interrupts audio. Choose Cancel during the delay to stop it. Check Activity for the result.");

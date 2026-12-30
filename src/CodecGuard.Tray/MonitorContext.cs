@@ -29,6 +29,7 @@ internal sealed class MonitorContext : ApplicationContext
     private readonly System.Windows.Forms.Timer retryTimer = new() { Interval = 250 };
     private IReadOnlyDictionary<ulong, Headphones> inventory = new Dictionary<ulong, Headphones>();
     private bool inventoryReady;
+    private Guid disconnectedContainer;
     private readonly ToolStripMenuItem recoveryStatus = new() { Enabled = false };
     private readonly ToolStripMenuItem cancelRetry = new("Cancel current recovery") { Visible = false };
     public bool LegacyActive { get; private set; }
@@ -122,7 +123,7 @@ internal sealed class MonitorContext : ApplicationContext
         StartupEnabled = !demo && Login.Installed && Login.Enabled;
         this.allowRecovery = allowRecovery && !demo;
         recovery = new RecoveryEngine(Disconnect, OnRecoveryStatus,
-            () => microphone.BlockReason(new WindowsAudio().CaptureActive()));
+            () => microphone.BlockReason(new WindowsAudio().CaptureActive()), CanRepeatReconnect);
         recovery.Configure(Settings);
         recovery.Recovered += OnRecovered;
         retryTimer.Tick += (_, _) =>
@@ -293,9 +294,22 @@ internal sealed class MonitorContext : ApplicationContext
         catch { LegacyActive = true; }
     }
 
+    private bool CanRepeatReconnect(ulong address)
+    {
+        UpdateLegacy();
+        // The target may be offline after our disconnect. The captured filter is the
+        // only endpoint the engine can reconnect, even if discovery has refreshed.
+        return allowRecovery && !closing && !suspended && TraceAvailable && inventoryReady && !LegacyActive &&
+            inventory.TryGetValue(address, out var current) && current.Container == disconnectedContainer &&
+            devices.TryGetValue(address, out var item) && item.RecoveryEnabled;
+    }
+
+    internal DateTimeOffset? CooldownUntil(DeviceMenu device) =>
+        recovery.CooldownUntil(device.Address, DateTimeOffset.Now);
+
     internal bool CanRetry(DeviceMenu device) =>
         allowRecovery && !closing && !suspended && !Recovering && TraceAvailable && inventoryReady &&
-        device.NeedsRetry && devices.GetValueOrDefault(device.Address) == device &&
+        device.NeedsRetry && CooldownUntil(device) == null && devices.GetValueOrDefault(device.Address) == device &&
         inventory.TryGetValue(device.Address, out var current) && current.Connected;
 
     internal void RequestRetry(DeviceMenu device)
@@ -313,7 +327,9 @@ internal sealed class MonitorContext : ApplicationContext
             !inventory.TryGetValue(address, out var d) || !d.Connected ||
             !devices.TryGetValue(address, out var item) || !item.RecoveryEnabled)
             throw new InvalidOperationException("Device or monitoring unavailable.");
-        return new WindowsAudio().Disconnect(address, d.Container, microphone);
+        var reconnect = new WindowsAudio().Disconnect(address, d.Container, microphone);
+        disconnectedContainer = d.Container;
+        return reconnect;
     }
 
     private void SyncCapture()
@@ -351,10 +367,14 @@ internal sealed class MonitorContext : ApplicationContext
     private void OnRecoveryStatus(ulong address, RecoveryEvent kind, string message, int? error = null)
     {
         if (!devices.TryGetValue(address, out var item)) return;
-        item.Report(message);
+        item.Report(message, kind);
+        if (!recovery.Pending && kind != RecoveryEvent.Cooldown && CooldownUntil(item) is { } end)
+            message += $" · Paused until {end.LocalDateTime:T}";
         Log(item, message, new(EventKind.Recovery, Recovery: kind, Error: error));
         if (Settings.Notify && recovery.Pending && kind == RecoveryEvent.Scheduled)
             tray.ShowBalloonTip(3000, "CodecGuard", message, ToolTipIcon.Info);
+        if (!closing && Settings.Notify && kind is (RecoveryEvent.ReconnectFailed or RecoveryEvent.ConfirmationTimeout))
+            tray.ShowBalloonTip(5000, "CodecGuard", message, ToolTipIcon.Warning);
     }
 
     public void StopRecovery(string reason)
@@ -509,8 +529,10 @@ internal sealed class MonitorContext : ApplicationContext
             item.DropDownItems.Add(retry);
             item.DropDownOpening += (_, _) =>
             {
-                retry.Text = item.RetryLabel;
-                retry.Visible = CanRetry(item);
+                var until = CooldownUntil(item);
+                retry.Text = until.HasValue ? $"Retry after {until.Value.LocalDateTime:T}" : item.RetryLabel;
+                retry.Enabled = until == null;
+                retry.Visible = (until.HasValue && item.NeedsRetry) || CanRetry(item);
             };
         }
         item.SetPreviewSettings(Settings);
