@@ -32,7 +32,7 @@ internal sealed class RecoveryPrompt : Form, IStyledWindow
             c.Text("Enable automatic recovery?", 58, 0, c.W - 62, 29, 21, c.P.Ink, true);
             c.Text(deviceName, 58, 28, c.W - 62, 23, 14, c.P.Accent, true);
             void Paragraph(string text, int x, int top, int height, Color color) =>
-                c.P.DrawText(c.G, text, Fonts.At("Segoe UI", c.Px(14)),
+                TextRenderer.DrawText(c.G, text, Fonts.At("Segoe UI", c.Px(14)),
                     c.Rect(x, top, c.W - x - 12, height), color, TextFormatFlags.WordBreak |
                     TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             Paragraph(description, 4, 59, 71, c.P.Ink);

@@ -176,8 +176,8 @@ internal sealed partial class Dashboard
     {
         const TextFormatFlags flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
         var font = Fonts.At("Segoe UI", Px(14));
-        int height = Colors.MeasureText(this, text, font, Px(width), flags).Height;
+        int height = TextRenderer.MeasureText(text, font, new Size(Px(width), 0), flags).Height;
         Row(text, (int)Math.Ceiling(height * 96d / DeviceDpi) + 10, c =>
-            c.P.DrawText(c.G, text, font, c.Rect(0, 3, c.W, c.H - 3), c.P.Muted, flags));
+            TextRenderer.DrawText(c.G, text, font, c.Rect(0, 3, c.W, c.H - 3), c.P.Muted, flags));
     }
 }

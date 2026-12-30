@@ -58,8 +58,6 @@ internal sealed class MonitorContext : ApplicationContext
     public bool TraceAvailable { get; private set; }
     public IReadOnlyList<ActivityEntry> Activity => activity;
     public Appearance Appearance { get; private set; }
-    public TextSmoothing Smoothing { get; private set; }
-    public Palette CurrentPalette() => new(Palette.IsDark(Appearance), Smoothing);
 
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr window);
@@ -88,12 +86,10 @@ internal sealed class MonitorContext : ApplicationContext
         return dashboard;
     }
 
-    public void SetAppearance(Appearance value, TextSmoothing? smoothing = null)
+    public void SetAppearance(Appearance value)
     {
-        var next = smoothing ?? Smoothing;
-        if (!demo && !AppearanceStore.Save(value, next)) return;
+        if (!demo && !AppearanceStore.Save(value)) return;
         Appearance = value;
-        Smoothing = next;
         dashboard?.ApplyTheme();
     }
 
@@ -130,7 +126,7 @@ internal sealed class MonitorContext : ApplicationContext
             if (recovery.Pending) retryTimer.Start();
             else SyncRecovery();
         };
-        if (!demo) (Appearance, Smoothing) = AppearanceStore.Load();
+        Appearance = demo ? Appearance.System : AppearanceStore.Load();
         status = new(demo ? "CodecGuard · Simulation" : "CodecGuard · Finding headphones…") { Enabled = false };
         menu.Items.Add(status);
         if (!demo) menu.Items.Add(tracing);
@@ -493,7 +489,7 @@ internal sealed class MonitorContext : ApplicationContext
         item.ConfirmRecovery = () =>
         {
             using var prompt = new RecoveryPrompt(item.DeviceName, item.Preferred, Settings,
-                CurrentPalette());
+                new Palette(Palette.IsDark(Appearance)));
             return prompt.ShowDialog(dashboard is { Visible: true } ? dashboard : null) == DialogResult.OK;
         };
         if (allowRecovery)

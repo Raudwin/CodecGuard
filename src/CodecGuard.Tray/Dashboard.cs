@@ -34,7 +34,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         Icon = AppMark.Icon;
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
-        Colors = app.CurrentPalette();
+        Colors = new Palette(Palette.IsDark(app.Appearance));
         ClientSize = new Size(Px(910), Math.Min(Px(685), Screen.PrimaryScreen!.WorkingArea.Height - Px(65)));
         scroll = new PageScroll(this, body) { TabStop = false, AccessibleRole = AccessibleRole.ScrollBar, AccessibleName = "Page" };
         Controls.AddRange([rail, body, scroll]);
@@ -42,15 +42,16 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         tips.Popup += (_, e) =>
         {
             if (e.AssociatedControl == null) return;
-            var size = Colors.MeasureText(this, tips.GetToolTip(e.AssociatedControl), Fonts.At("Segoe UI", Px(13)),
-                Px(320), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            var size = TextRenderer.MeasureText(tips.GetToolTip(e.AssociatedControl), Fonts.At("Segoe UI", Px(13)),
+                new Size(Px(320), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
             e.ToolTipSize = new Size(size.Width + Px(20), size.Height + Px(16));
         };
         tips.Draw += (_, e) =>
         {
             e.Graphics.Clear(Colors.Card);
+            e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             ControlPaint.DrawBorder(e.Graphics, e.Bounds, Colors.Border, ButtonBorderStyle.Solid);
-            Colors.DrawText(e.Graphics, e.ToolTipText, Fonts.At("Segoe UI", Px(13)),
+            TextRenderer.DrawText(e.Graphics, e.ToolTipText, Fonts.At("Segoe UI", Px(13)),
                 Rectangle.Inflate(e.Bounds, -Px(10), -Px(8)), Colors.Ink,
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
         };
@@ -84,7 +85,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
 
     internal void ApplyTheme()
     {
-        Colors = app.CurrentPalette();
+        Colors = new Palette(Palette.IsDark(app.Appearance));
         Colors.SetCaption(Handle);
         BackColor = body.BackColor = Colors.Background;
         rail.BackColor = Colors.Sidebar;
@@ -583,11 +584,6 @@ internal sealed partial class Dashboard : Form, IStyledWindow
                 Option(theme == Appearance.System ? "System" : theme.ToString(),
                     theme == app.Appearance, () => app.SetAppearance(theme),
                     tip: theme == Appearance.System ? "Follow the Windows app theme." : $"Always use the {theme.ToString().ToLowerInvariant()} theme."));
-            Section("Text smoothing");
-            Across(Enum.GetValues<TextSmoothing>(), mode =>
-                Option(mode.ToString(), mode == app.Smoothing, () => app.SetAppearance(app.Appearance, mode),
-                    tip: mode == TextSmoothing.ClearType ? "Use Windows ClearType for sharp text." :
-                        "Soften letter edges without colored fringes."));
         }, () =>
         {
             Section("Automatic recovery", "Shared by devices with recovery enabled. Microphone use blocks retries for another 15 seconds after capture ends.");
