@@ -108,7 +108,7 @@ internal static class QuickStartTests
         Click("Resume quick start");
         check(Has("Step 2"), "navigation can resume an unfinished guide");
         demo.ApplyInventory([]);
-        demo.SetAppearance(Appearance.Light);
+        demo.SetAppearance(Appearance.Light, TextSmoothing.Grayscale);
         form.ApplyTheme();
         form.Size = form.MinimumSize;
         Refresh();

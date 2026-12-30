@@ -1,37 +1,44 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace CodecGuard.Tray;
 
 internal enum Appearance { System, Light, Dark }
+internal enum TextSmoothing { ClearType, Grayscale }
 
 internal static class AppearanceStore
 {
     private static readonly string PathName = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "CodecGuard", "appearance.txt");
 
-    public static Appearance Load()
+    // Older builds stored just the theme. A missing second line uses ClearType.
+    internal static (Appearance Theme, TextSmoothing Smoothing) Parse(string[] lines)
     {
-        try
+        var theme = lines.ElementAtOrDefault(0)?.Trim() switch
         {
-            return File.ReadAllText(PathName).Trim() switch
-            {
-                "Dark" => Appearance.Dark,
-                "Light" => Appearance.Light,
-                _ => Appearance.System
-            };
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Appearance.System; }
+            "Dark" => Appearance.Dark,
+            "Light" => Appearance.Light,
+            _ => Appearance.System
+        };
+        return (theme, lines.ElementAtOrDefault(1)?.Trim() == "Grayscale"
+            ? TextSmoothing.Grayscale : TextSmoothing.ClearType);
     }
 
-    public static bool Save(Appearance value)
+    public static (Appearance Theme, TextSmoothing Smoothing) Load()
+    {
+        try { return Parse(File.ReadAllLines(PathName)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return default; }
+    }
+
+    public static bool Save(Appearance theme, TextSmoothing smoothing)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
-            File.WriteAllText(PathName, value.ToString());
+            File.WriteAllLines(PathName, [theme.ToString(), smoothing.ToString()]);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -76,9 +83,10 @@ internal static class AppMark
     }
 }
 
-internal sealed class Palette(bool dark)
+internal sealed class Palette(bool dark, TextSmoothing smoothing = TextSmoothing.ClearType)
 {
     public readonly bool Dark = dark;
+    public readonly TextSmoothing Smoothing = smoothing;
     public readonly Color Background = Hex(dark ? 0x202126 : 0xF5F7FB);
     public readonly Color Sidebar = Hex(dark ? 0x191B20 : 0xEDF1F7);
     public readonly Color Card = Hex(dark ? 0x2B2D34 : 0xFFFFFF);
@@ -103,6 +111,38 @@ internal sealed class Palette(bool dark)
     {
         int value = Dark ? 1 : 0;
         DwmSetWindowAttribute(handle, 20, ref value, sizeof(int));
+    }
+
+    // Match measurement to the renderer so wrapped help and tooltips don't clip.
+    public Size MeasureText(Control owner, string? text, Font font, int width, TextFormatFlags flags)
+    {
+        if (Smoothing == TextSmoothing.ClearType)
+            return TextRenderer.MeasureText(text, font, new Size(width, 0), flags);
+        using var graphics = owner.CreateGraphics();
+        graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        using var format = StringFormat.GenericTypographic;
+        return Size.Ceiling(graphics.MeasureString(text, font, width, format));
+    }
+
+    public void DrawText(Graphics g, string? text, Font font, Rectangle rect, Color color, TextFormatFlags flags)
+    {
+        if (Smoothing == TextSmoothing.ClearType)
+        {
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            TextRenderer.DrawText(g, text, font, rect, color, flags);
+            return;
+        }
+
+        g.TextRenderingHint = TextRenderingHint.AntiAlias;
+        using var template = StringFormat.GenericTypographic;
+        using var format = new StringFormat(template);
+        format.FormatFlags &= ~(StringFormatFlags.NoClip | StringFormatFlags.NoWrap);
+        if (flags.HasFlag(TextFormatFlags.SingleLine)) format.FormatFlags |= StringFormatFlags.NoWrap;
+        if (flags.HasFlag(TextFormatFlags.HorizontalCenter)) format.Alignment = StringAlignment.Center;
+        if (flags.HasFlag(TextFormatFlags.VerticalCenter)) format.LineAlignment = StringAlignment.Center;
+        if (flags.HasFlag(TextFormatFlags.EndEllipsis)) format.Trimming = StringTrimming.EllipsisCharacter;
+        using var brush = new SolidBrush(color);
+        g.DrawString(text, font, brush, rect, format);
     }
 }
 
@@ -142,7 +182,7 @@ internal readonly struct Canvas(Graphics graphics, Size size, float scale, Windo
         var flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
             TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix |
             (center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
-        TextRenderer.DrawText(G, text, font, Rect(x, y, width, height), color, flags);
+        P.DrawText(G, text, font, Rect(x, y, width, height), color, flags);
     }
 
     public void Symbol(string glyph, int x, int y, int length, int point, Color color) =>

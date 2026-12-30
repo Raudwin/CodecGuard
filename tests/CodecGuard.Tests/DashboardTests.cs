@@ -84,6 +84,43 @@ internal static class DashboardTests
         Application.DoEvents();
         check(form.Colors.Dark, "dark mode");
         Snapshot(form, "settings");
+        check(AppearanceStore.Parse(["Dark"]) == (Appearance.Dark, TextSmoothing.ClearType) &&
+            AppearanceStore.Parse(["Light", "Grayscale"]) == (Appearance.Light, TextSmoothing.Grayscale),
+            "old themes load with ClearType and saved grayscale mode is restored");
+        Click("Grayscale");
+        form.ApplyTheme();
+        Application.DoEvents();
+        check(form.Colors.Smoothing == TextSmoothing.Grayscale && form.Colors.Dark &&
+            Items().Any(c => c.AccessibleName == "Grayscale, selected"), "grayscale applies without changing theme");
+        Snapshot(form, "settings-grayscale");
+        // Drawing centered buttons must not change subsequent paragraph layout.
+        using (var sample = new Bitmap(160, 80))
+        using (var graphics = Graphics.FromImage(sample))
+        {
+            var font = form.Fonts.At("Segoe UI", 14);
+            graphics.Clear(Color.Black);
+            form.Colors.DrawText(graphics, "First line\nSecond line", font, new Rectangle(0, 0, 160, 80),
+                Color.White, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            var ink = (from y in Enumerable.Range(0, sample.Height)
+                       from x in Enumerable.Range(0, sample.Width)
+                       let pixel = sample.GetPixel(x, y)
+                       where pixel.R > 0
+                       select (x, y, pixel)).ToArray();
+            check(ink.Any(p => p.x < 10 && p.y < 17) && ink.Any(p => p.x < 10 && p.y > 20),
+                "grayscale paragraphs wrap and retain left alignment");
+            check(ink.Any(p => p.pixel.R < 255) && ink.All(p => p.pixel.R == p.pixel.G && p.pixel.G == p.pixel.B),
+                "grayscale smooths edges without colored subpixels");
+        }
+        Click("Light");
+        form.ApplyTheme();
+        Application.DoEvents();
+        check(!form.Colors.Dark && form.Colors.Smoothing == TextSmoothing.Grayscale, "switching theme keeps text smoothing");
+        Snapshot(form, "light-grayscale");
+        Click("Dark");
+        Click("ClearType");
+        form.ApplyTheme();
+        Application.DoEvents();
+        check(form.Colors.Smoothing == TextSmoothing.ClearType && form.Colors.Dark, "restore ClearType");
         Click("Maximum attempts, 2");
         check(form.Controls.OfType<ValuePicker>().Single().BackColor == form.Colors.Card,
             "open themed picker");
@@ -169,7 +206,8 @@ internal static class DashboardTests
         Click("Settings");
         foreach (bool dark in new[] { true, false })
         {
-            using var dialog = new RecoveryPrompt("soundcore Q20i", Codec.Aac, new(Attempts: 5), new Palette(dark))
+            using var dialog = new RecoveryPrompt("soundcore Q20i", Codec.Aac, new(Attempts: 5),
+                new Palette(dark, dark ? TextSmoothing.ClearType : TextSmoothing.Grayscale))
             {
                 StartPosition = FormStartPosition.Manual,
                 Location = new Point(-16000, -16000)

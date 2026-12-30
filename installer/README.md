@@ -6,12 +6,12 @@ Build in a regular PowerShell session on Windows 11 x64 with the .NET 10 SDK and
 .\installer\Build.ps1
 ~~~
 
-The script publishes both projects in Release mode and packages them into **artifacts\installer\CodecGuard-0.1.0-beta.5-win-x64.exe**. The build is framework-dependent and unsigned. Setup checks for stable x64 .NET 10 and Windows Desktop runtimes before it installs anything. It does not download dependencies automatically.
+The script publishes both projects in Release mode and packages them into **artifacts\installer\CodecGuard-0.1.0-beta.6-win-x64.exe**. The build is framework-dependent and unsigned. Setup checks for stable x64 .NET 10 and Windows Desktop runtimes before it installs anything. It does not download dependencies automatically.
 
-Use **-Version 0.1.0-beta.6** to set a different version or **-Compiler 'D:\Tools\Inno Setup 7\ISCC.exe'** to choose a compiler. The adjacent **.sha256** file records the checksum of that build. Compare it with the output of
+Use **-Version 0.1.0-beta.7** to set a different version or **-Compiler 'D:\Tools\Inno Setup 7\ISCC.exe'** to choose a compiler. The adjacent **.sha256** file records the checksum of that build. Compare it with the output of
 
 ~~~powershell
-Get-FileHash .\artifacts\installer\CodecGuard-0.1.0-beta.5-win-x64.exe -Algorithm SHA256
+Get-FileHash .\artifacts\installer\CodecGuard-0.1.0-beta.6-win-x64.exe -Algorithm SHA256
 ~~~
 
 ## How installation works
