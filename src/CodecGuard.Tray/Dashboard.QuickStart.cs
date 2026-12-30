@@ -67,15 +67,13 @@ internal sealed partial class Dashboard
             case GuideStep.Preference:
                 Section("Choose how to monitor");
                 GuideDevice(device);
-                GuideText("Monitor only leaves your connection alone. Choose a codec your headphones support to preview retries. Windows decides the final codec.");
+                GuideText("Choose a supported codec to preview retries in Activity. CodecGuard won’t reconnect your headphones unless you enable automatic recovery.");
                 CodecOptions(device);
                 if (app.Demo) Note("Simulation only. Your real devices and settings stay unchanged.");
                 else if (app.CanSave)
-                {
-                    Switch("Automatic recovery", device.RecoveryEnabled, device.ToggleRecovery, device.Preferred != Codec.Unknown);
-                    if (device.Preferred == Codec.Unknown) GuideText("Choose a codec above to make automatic recovery available.");
-                    else GuideText("Automatic recovery can reconnect your headphones when Windows chooses another codec. Audio may switch to speakers. Microphone checks can miss calls.", true);
-                }
+                    Switch("Automatic recovery", device.RecoveryEnabled, device.ToggleRecovery,
+                        device.Preferred != Codec.Unknown,
+                        device.Preferred == Codec.Unknown ? "Choose a preferred codec first." : null);
                 GuideButtons(GuideStep.Codec, GuideStep.Finish, device);
                 break;
             case GuideStep.Finish:
@@ -174,13 +172,12 @@ internal sealed partial class Dashboard
                 () => GuideGo(next, device), primary: true), 0, 10);
     }
 
-    private void GuideText(string text, bool caution = false)
+    private void GuideText(string text)
     {
         const TextFormatFlags flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
         var font = Fonts.At("Segoe UI", Px(14));
         int height = TextRenderer.MeasureText(text, font, new Size(Px(width), 0), flags).Height;
         Row(text, (int)Math.Ceiling(height * 96d / DeviceDpi) + 10, c =>
-            TextRenderer.DrawText(c.G, text, font, c.Rect(0, 3, c.W, c.H - 3),
-                caution ? c.P.Warning : c.P.Muted, flags));
+            TextRenderer.DrawText(c.G, text, font, c.Rect(0, 3, c.W, c.H - 3), c.P.Muted, flags));
     }
 }

@@ -176,6 +176,9 @@ internal static class DashboardTests
             };
             dialog.Show();
             Application.DoEvents();
+            check(dialog.Controls.OfType<Surface>().Any(c => c.AccessibleName!.Contains("switch to speakers") &&
+                c.AccessibleName.Contains("Microphone checks can miss calls")),
+                "recovery confirmation retains playback and microphone warnings");
             check(dialog.BackColor == dialog.Colors.Background && dialog.ActiveControl == dialog.CancelButton,
                 "recovery dialog uses the selected theme and defaults to Cancel");
             Snapshot(dialog, dark ? "prompt-dark" : "prompt-light");

@@ -77,7 +77,11 @@ internal static class QuickStartTests
         using var resumed = Open();
         form = resumed;
         check(Has("Step 3") && Has("Demo 2, Connected"), "reopen resumes the same device and step");
+        var continueTop = Items().Single(c => c.AccessibleName == "Continue").Top;
         Click("Prefer SBC");
+        check(Items().Single(c => c.AccessibleName == "Continue").Top == continueTop &&
+            !Items().Any(c => c.AccessibleName!.Contains("switch to speakers")),
+            "selecting a codec keeps navigation stable and leaves the warning to confirmation");
         check(demo.Devices[2].Preferred == Codec.Sbc && !demo.Devices[2].RecoveryEnabled &&
             demo.Devices[1].Preferred == Codec.Unknown, "choosing a codec only changes that device's preview");
         Click("Continue");
