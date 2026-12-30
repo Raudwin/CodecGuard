@@ -44,6 +44,10 @@ internal sealed class MonitorContext : ApplicationContext
     private volatile bool closing;
     private readonly List<ActivityEntry> activity = [];
     private Dashboard? dashboard;
+    private QuickStart? guide;
+    // Silent launches do not read or write guide state until the dashboard opens.
+    internal QuickStart Guide => guide ??= QuickStart.Open(!demo && Login.Installed
+        ? Path.GetDirectoryName(SettingsPath) : null);
     public bool Demo => demo;
     public string InventoryStatus => status.Text ?? "";
     public bool CanSave => profiles?.CanSave ?? true;

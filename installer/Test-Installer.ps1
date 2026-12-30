@@ -1,6 +1,6 @@
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param([ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')][string]$Version = '0.1.0-beta.3')
+param([ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')][string]$Version = '0.1.0-beta.4')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'artifacts\installer'
@@ -15,6 +15,7 @@ $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "$na
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) "$name.lnk"
 $data = "$env:LOCALAPPDATA\$name"
 $profile = "$data\profiles.json"
+$progressFile = "$data\quick-start.json"
 $taskName = "$name Trace"
 $service = New-Object -ComObject Schedule.Service
 $service.Connect()
@@ -76,6 +77,7 @@ function Assert-Installation([bool]$Startup, [bool]$Desktop = $false) {
         !$settings.StopIfGoingOnBatteries -and $settings.ExecutionTimeLimit -eq 'PT0S' -and
         $settings.MultipleInstances -eq 2) 'Wrong helper settings'
     Assert-TestResult ((Get-Content -LiteralPath $profile -Raw).Trim() -eq '{}') 'Preferences changed'
+    Assert-TestResult ((Get-Content -LiteralPath $progressFile -Raw).Trim() -eq '{"Version":1,"Step":5}') 'Quick start progress changed'
 }
 
 Assert-CleanInstallState
@@ -83,6 +85,7 @@ if (Test-Path -LiteralPath $data) { throw "Test data already exists at $data" }
 New-Item -ItemType Directory -Path $data | Out-Null
 try {
     Set-Content -LiteralPath $profile -Value '{}' -Encoding ASCII
+    Set-Content -LiteralPath $progressFile -Value '{"Version":1,"Step":5}' -Encoding ASCII
     Invoke-SetupStep wrongpath "/DIR=""$directory-override""" -ExpectFailure
     Assert-CleanInstallState
     $conflict = 'CodecGuard test placeholder'
@@ -112,9 +115,12 @@ try {
 } finally {
     if (Test-Path -LiteralPath $uninstall) { Invoke-SetupStep uninstall '' $uninstall }
     $kept = Test-Path -LiteralPath $profile
+    $keptProgress = Test-Path -LiteralPath $progressFile
+    if ($keptProgress) { Remove-Item -LiteralPath $progressFile }
     if ($kept) { Remove-Item -LiteralPath $profile }
     [IO.Directory]::Delete($data, $false)
 }
 Assert-TestResult $kept 'Silent uninstall removed preferences'
+Assert-TestResult $keptProgress 'Silent uninstall removed quick start progress'
 Assert-CleanInstallState
 Write-Output 'Installer smoke tests passed.'

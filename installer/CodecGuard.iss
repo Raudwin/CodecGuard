@@ -358,6 +358,7 @@ begin
     DeleteFile(DataDir + '\profiles.json');
     DeleteFile(DataDir + '\settings.json');
     DeleteFile(DataDir + '\appearance.txt');
+    DeleteFile(DataDir + '\quick-start.json');
     RemoveDir(DataDir);
   end;
 end;

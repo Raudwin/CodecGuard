@@ -3,7 +3,7 @@ using CodecGuard.Core;
 
 namespace CodecGuard.Tray;
 
-internal enum Page { Dashboard, Devices, Activity, Settings, About }
+internal enum Page { Dashboard, Devices, Activity, Settings, About, QuickStart }
 
 internal sealed partial class Dashboard : Form, IStyledWindow
 {
@@ -25,9 +25,11 @@ internal sealed partial class Dashboard : Form, IStyledWindow
     public WindowFonts Fonts { get; } = new();
     public Palette Colors { get; private set; }
 
-    internal Dashboard(MonitorContext app)
+    internal Dashboard(MonitorContext app, QuickStart? progress = null)
     {
         this.app = app;
+        guide = progress ?? app.Guide;
+        if (guide.Pending) page = Page.QuickStart;
         Text = app.Demo ? "CodecGuard  •  Simulation" : "CodecGuard";
         Icon = AppMark.Icon;
         AutoScaleMode = AutoScaleMode.None;
@@ -157,10 +159,11 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         string[] glyphs = ["\uE80F", "\uE7F6", "\uE81C", "\uE713", "\uE946"];
         foreach (var target in Enum.GetValues<Page>())
         {
+            if (target == Page.QuickStart) continue;
             int top = target == Page.About ? (int)(rail.Height * 96d / DeviceDpi) - 58 : 87 + (int)target * 48;
             var button = Add(rail, target.ToString(), 10, top, RailWidth - 20, 42, c =>
             {
-                bool active = target == page;
+                bool active = target == page || (page == Page.QuickStart && target == Page.Dashboard);
                 if (active || c.Hot) c.Box(0, 0, c.W, c.H, 7, active ? c.P.Tint : c.P.Card);
                 if (active) c.Box(0, 10, 4, 22, 2, c.P.Accent);
                 c.Symbol(glyphs[(int)target], 9, 5, 32, 17, active ? c.P.Accent : c.P.Ink);
@@ -317,6 +320,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
                 case Page.Activity: History(); break;
                 case Page.Settings: Settings(); break;
                 case Page.About: About(); break;
+                case Page.QuickStart: GuidePage(); break;
             }
             while (body.Controls.Count > used)
             {
@@ -343,6 +347,8 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         if (app.Recovering) Header("Dashboard", "Cancel retry", () => app.StopRecovery("Recovery canceled"));
         else if (app.Demo) Header("Dashboard");
         else Header("Dashboard", "Refresh", () => app.RefreshDevices());
+        if (guide.Pending) Command("Resume quick start", () => Navigate(Page.QuickStart));
+        if (guide.SaveFailed) Note("Could not save quick start progress on this PC.", true);
         var main = Ordered.FirstOrDefault(d => d.Connected != false);
         Hero(main);
         if (!app.Demo && !app.TraceAvailable)
@@ -402,11 +408,11 @@ internal sealed partial class Dashboard : Form, IStyledWindow
 
     private static string Preference(Codec mode) => mode == Codec.Unknown ? "Monitor only" : $"Prefer {mode.ToString().ToUpperInvariant()}";
 
-    private void DeviceRow(DeviceMenu d)
+    private void DeviceRow(DeviceMenu d, Action? choose = null)
     {
         var state = d.Connected switch { true => "Connected", false => "Offline", _ => "Observed" };
         if (d.Latest is { } n) state += $"   ·   {n.Codec.ToString().ToUpperInvariant()}   ·   {n.SampleRate / 1000d:0.#} kHz";
-        string pref = d.RecoveryEnabled ? $"Auto · {d.Preferred.ToString().ToUpperInvariant()}" : Preference(d.Preferred);
+        string pref = choose != null ? "Choose" : d.RecoveryEnabled ? $"Auto · {d.Preferred.ToString().ToUpperInvariant()}" : Preference(d.Preferred);
         Row($"{d.DeviceName}, {state}, {pref}", 76, c =>
         {
             c.Card();
@@ -416,7 +422,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             c.Text(state, 74, 37, c.W - 244, 25, 13, d.Connected == true ? c.P.Good : c.P.Muted);
             c.Text(pref, c.W - 160, 0, 118, c.H, 13, c.P.Muted, center: true);
             c.Symbol("\uE76C", c.W - 40, 23, 30, 13, c.P.Muted);
-        }, () => Navigate(Page.Devices, d), tip: $"{d.DeviceName} · {state} · {pref}\nOpen device preferences");
+        }, choose ?? (() => Navigate(Page.Devices, d)), tip: $"{d.DeviceName} · {state} · {pref}");
     }
 
     private void Option(string name, bool chosen, Action select, bool enabled = true, string? tip = null)
@@ -461,11 +467,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
         Columns(() =>
         {
             Section("Codec preference", "Choosing a codec alone only previews recovery. Windows picks the codec.");
-            Across(Enum.GetValues<Codec>(), codec =>
-                Option(Preference(codec), codec == device.Preferred, () => device.Choose(codec), app.CanSave,
-                    codec == Codec.Unknown ? "Observe connections without retries." :
-                    "Preview this preference. Changing codecs turns off automatic recovery until you opt in again."));
-            if (!app.CanSave) Note("Profiles unreadable. Editing is disabled.", true);
+            CodecOptions(device);
         }, () =>
         {
             if (app.Demo)
@@ -491,6 +493,15 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             if (device.Verdict is not ("Waiting for next negotiation" or "Observed only" or "Observed" or "Waiting for data"))
                 Note(device.Verdict);
         }, 1020);
+    }
+
+    private void CodecOptions(DeviceMenu device)
+    {
+        Across(Enum.GetValues<Codec>(), codec =>
+            Option(Preference(codec), codec == device.Preferred, () => device.Choose(codec), app.CanSave,
+                codec == Codec.Unknown ? "Observe connections without retries." :
+                "Preview this preference. Changing codecs turns off automatic recovery until you opt in again."));
+        if (!app.CanSave) Note("Profiles unreadable. Editing is disabled.", true);
     }
 
     private void ActivityRow(ActivityEntry entry)
@@ -592,6 +603,7 @@ internal sealed partial class Dashboard : Form, IStyledWindow
             Note(app.Demo ? "Simulation mode" : app.TraceStatus, !app.TraceAvailable && !app.Demo,
                 app.Demo ? "Sample devices and temporary preferences only." :
                 "Choose a device to enable automatic recovery. Closing this window keeps monitoring active.");
+            Command("Quick start", () => GuideGo(GuideStep.Find), "Walk through device setup and monitoring.");
         }, 960);
     }
 

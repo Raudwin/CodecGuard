@@ -126,6 +126,7 @@ var ui = new Thread(() =>
     {
         ProfileTests.Run(Check);
         DashboardTests.Run(Check);
+        QuickStartTests.Run(Check);
         MonitorTests.Run(Check);
         if (args.Contains("--discover"))
         {

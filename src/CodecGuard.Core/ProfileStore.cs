@@ -34,14 +34,14 @@ public sealed class ProfileStore
     public bool CanSave => !readOnly;
 
     // Avoid writing raw hardware addresses to the profile file.
-    private static string Key(ulong address)
+    public static string DeviceKey(ulong address)
     {
         if (address is 0 or > 0xFFFFFFFFFFFF) throw new ArgumentOutOfRangeException(nameof(address));
         var bytes = Encoding.ASCII.GetBytes(address.ToString("X12", CultureInfo.InvariantCulture));
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    public Codec Get(ulong address) => entries.GetValueOrDefault(Key(address)) switch
+    public Codec Get(ulong address) => entries.GetValueOrDefault(DeviceKey(address)) switch
     {
         "AAC" => Codec.Aac,
         "SBC" => Codec.Sbc,
@@ -51,12 +51,12 @@ public sealed class ProfileStore
     // Existing AAC/SBC entries are always preview-only. Opt-in is scoped to the
     // selected codec and removed when switching preferences or choosing monitor.
     public bool RecoveryEnabled(ulong address) =>
-        Get(address) != Codec.Unknown && entries.GetValueOrDefault(Key(address) + ".recover") == entries[Key(address)];
+        Get(address) != Codec.Unknown && entries.GetValueOrDefault(DeviceKey(address) + ".recover") == entries[DeviceKey(address)];
 
     public void Save(ulong address, Codec preference, bool recover = false)
     {
         if (readOnly) throw new IOException("Profiles could not be loaded. Original file preserved.");
-        var key = Key(address);
+        var key = DeviceKey(address);
         var next = new Dictionary<string, string>(entries);
         if (preference == Codec.Unknown) next.Remove(key);
         else next[key] = preference switch

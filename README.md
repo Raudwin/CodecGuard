@@ -10,7 +10,7 @@ Use a Windows administrator account with UAC enabled. Run the installer normally
 
 1. For an update, choose **Exit** from the CodecGuard tray menu. Closing the dashboard keeps the monitor running.
 2. Run **CodecGuard-<version>-win-x64.exe**. Choose whether to start silently at sign-in and whether to create a desktop shortcut. Setup installs the tray, Start menu shortcut and on-demand trace task.
-3. Open CodecGuard from the finish page or Start menu. Check tracing in **Settings**, then select a device and choose your preference.
+3. Open CodecGuard from the finish page or Start menu. [Quick start](docs/onboarding.md) walks you through your first connection. You can skip the guide at any step or replay it from **Settings → Quick start**.
 
 Updates preserve profiles and use the current startup setting by default. To uninstall, exit the tray and use **Settings → Apps → Installed apps → CodecGuard**. Choose **No** when asked to remove preferences if you want to keep them.
 
@@ -132,8 +132,6 @@ Memory results include the test harness. Private working set estimates resident 
 Optional ETL paths after **--benchmark** preload recorded negotiations when live tracing is unavailable. Replayed events use the current time and can affect memory through trace decoding. This measures a different workload from a live session. The benchmark never initiates a Bluetooth reconnect.
 
 ## Development priorities
-
-See the [first-run onboarding plan](docs/onboarding.md) for the proposed guided setup and validation steps.
 
 1. Validate physical reconnects, resume and live codec changes on more Windows Bluetooth adapters.
 2. Verify active calls and cancellation during reconnects on additional devices.

@@ -1,26 +1,26 @@
-# First-run onboarding plan
+# Quick start
 
-**Status** · Proposed for the next milestone. The current build opens the dashboard directly.
+Quick start is a four-step guide inside the dashboard. It opens the first time you open the installed app with no saved profiles, global settings or appearance choice. Silent sign-in never opens the guide. If you already use CodecGuard, open **Settings → Quick start** to review your setup.
 
-## Goal
+## Walkthrough
 
-Help someone recognize the codec Windows selected, decide whether to retry a fallback, and find CodecGuard again in the tray. A user who only wants monitoring should finish without changing a preference or interrupting audio.
+1. **Device** · Choose a paired headset. Connected devices appear first. If you don't see yours, open **Bluetooth settings**, pair it and return to CodecGuard. **Refresh** restarts discovery.
+2. **Codec** · Check the codec, sample rate and time Windows reported them. If the headset connected before monitoring started, the codec may be unknown. You can continue without reconnecting. Use **Retry monitoring** if the trace helper is unavailable.
+3. **Preferences** · Leave **Monitor only** selected to observe connections. Choosing a preferred codec previews retries. Select a codec that both Windows and your headphones support. Automatic recovery requires separate confirmation for this device. Changing the codec clears prior recovery consent. Choices take effect when selected.
+4. **Tray** · Review the connection and your sign-in choice. If you opted in, **Reconnect for AAC** or **Reconnect for SBC** may be available. A retry can interrupt playback or switch it to speakers. Cancel during the delay or check **Activity** for the result. **Finish** returns to the dashboard without requesting a retry.
 
-## When it appears
+Close the window to keep monitoring. Click the tray shield to reopen it, or right-click and choose **Exit** to stop monitoring.
 
-Show a compact, dismissible guide in the dashboard on the first interactive launch of a fresh installation. Keep silent sign-in, helper restarts, demos and existing profiles out of the flow. Offer **Skip** at every step and **Settings → Quick start** for later review. Save a versioned completion or dismissal flag locally. Include the flag in the uninstall preference-removal option. Do not collect telemetry.
+## Resume, skip or replay
 
-## Steps
+Navigate to another page whenever you like. Use **Resume quick start** on the dashboard to continue. Closing the window mid-guide resumes the same step next time. If the chosen device disappears, the guide returns to device selection and waits for you to choose again or for that device to return.
 
-1. **Find your headphones**. Highlight a connected device, with a choice if several are paired. Show the Windows name and connection state. If none are available, offer **Refresh** and **Open Bluetooth settings**. Keep the rest of the app available. Never disconnect a device to discover its codec.
-2. **Read the codec**. Point to the dashboard's last observed codec and timestamp. Explain that an already-connected headset can show “Codec unknown” until Windows negotiates again. If tracing is offline, show its status and offer a retry. Avoid implying that a device supports AAC based on its name.
-3. **Choose how to monitor**. Default to **Monitor only**. Explain that a preferred codec alone previews future retries. Offer per-device automatic recovery through the existing confirmation dialog. Keep the audio interruption, possible speaker playback and microphone limitations visible. Declining must leave recovery off.
-4. **Try it when ready**. If the user opted in and the connected device needs a retry, point to **Reconnect for AAC** or **Reconnect for SBC**. Explain cancellation and show the actual result in Activity. Never press the button automatically. If already preferred, show the observation and skip the retry. Finish with the tray icon, how to exit and the existing startup choice.
+**Skip** and **Finish** dismiss the guide. Both keep any choices already made. **Settings → Quick start** replays the guide with your current preferences. The **--demo** build opens directly on the dashboard. You can replay the guide there with sample devices and temporary preferences. The demo cannot reconnect hardware.
 
-## Acceptance checks
+## Local data
 
-- A fresh install with no paired devices can skip, close, reopen and replay the guide. An upgrade retains profiles, theme, desktop shortcut and startup choices.
-- Sign-in with **--tray** never opens a window. An interactive launch can resume an unfinished guide.
-- Monitor-only, declined consent, helper outage, headset removal, microphone protection and cooldown cannot silently initiate a disconnect.
-- Keyboard navigation, screen reader labels, both themes, 100–200% scaling and the smallest supported window all work. Essential instructions do not depend on hover.
-- Test the full flow in simulation and verify a single opt-in reconnect on physical hardware with permission. Record whether a fresh event verified the codec.
+The installed tray stores a version, step and, while needed, the selected device's existing profile hash in **%LOCALAPPDATA%\CodecGuard\quick-start.json**. It clears the device hash when you skip or finish. The guide stores no raw addresses, names or audio. A damaged or newer progress file is preserved. Uninstalling with preference removal deletes the progress file.
+
+## Validation
+
+Automated tests cover first-run eligibility, saved preferences, two simulated headphones, interruption and resume, missing codec events, device removal, completion, replay, skipping and unreadable progress. Before release, check the installed guide at different Windows display scales, with a screen reader and with a real headset. For the live test, make sure audio interruption is acceptable and confirm the result from a fresh negotiation in Activity.
