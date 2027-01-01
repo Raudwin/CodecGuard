@@ -13,4 +13,12 @@ obj/
 TestResults/
 artifacts/
 profiles.json
+profiles.experimental.json
+quick-start.json
+appearance.txt
+/settings.json
+*.json.*.tmp
+*.p12
+*.key
+*.pem
 !src/CodecGuard.Trace/

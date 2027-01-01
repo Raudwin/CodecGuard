@@ -191,5 +191,5 @@ var ui = new Thread(() =>
 ui.SetApartmentState(ApartmentState.STA);
 ui.Start();
 ui.Join();
-if (failure != null) throw failure;
+if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
 Console.WriteLine($"{passed} checks passed");

@@ -23,4 +23,12 @@ The installed tray stores a version, step and, while needed, the selected device
 
 ## Validation
 
-Automated tests cover first-run eligibility, saved preferences, two simulated headphones, interruption and resume, missing codec events, device removal, completion, replay, skipping and unreadable progress. Before release, check the installed guide at different Windows display scales, with a screen reader and with a real headset. For the live test, make sure audio interruption is acceptable and confirm the result from a fresh negotiation in Activity.
+Automated tests cover first-run eligibility, saved preferences, two simulated headphones, interruption and resume, missing codec events, device removal, completion, replay, skipping and unreadable progress.
+
+### Beta 14 on Windows 11
+
+The silent uninstaller removed the application, trace task, startup entry and both shortcuts while preserving saved preferences. With the saved data set aside, a clean installation opened Quick start. A soundcore Q20i went offline and reconnected on SBC at 44.1 kHz. Activity confirmed the negotiation. The guide defaulted to **Monitor only**. Selecting AAC by keyboard left automatic recovery off. Reopening the window resumed Preferences with AAC selected. Finish cleared the saved device key without requesting a reconnect.
+
+After restoring the original settings, the Q20i again negotiated SBC at 44.1 kHz. With AAC recovery enabled, the first retry restored AAC at 48 kHz. Activity confirmed the preferred codec 11 seconds after recording the fallback. The four saved files matched their pre-test backups byte for byte.
+
+The installed guide was checked at 100% scale with keyboard navigation and Windows accessibility labels. An off-screen test using the installed assemblies and simulated devices checked all four steps at 780 × 475 and 910 × 685 logical pixels. At simulated 100%, 125%, 150% and 200% scales, controls had accessible names, stayed within their panels and remained reachable by scrolling. Live testing at higher Windows scales and spoken screen-reader feedback remain unverified.

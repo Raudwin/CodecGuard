@@ -37,16 +37,17 @@ internal static class DashboardTests
 
         IEnumerable<Surface> Items() => form.Controls.OfType<Panel>()
             .SelectMany(p => p.Controls.OfType<Surface>());
+        void Press(string name) =>
+            Items().First(c => c.AccessibleName == name && c.TabStop).PerformClick();
         void Click(string name)
         {
-            Items().First(c => c.AccessibleName == name && c.TabStop).PerformClick();
+            Press(name);
             Application.DoEvents();
         }
         void Key(Control input, Keys key)
         {
             var message = Message.Create(input.Handle, 0x100, (IntPtr)key, IntPtr.Zero);
             input.PreProcessMessage(ref message);
-            Application.DoEvents();
         }
 
         check(Items().Any(c => c.AccessibleName!.StartsWith("Demo 1, Connected")), "dashboard shows demo devices");
@@ -105,12 +106,14 @@ internal static class DashboardTests
             probe.DrawToBitmap(image, probe.ClientRectangle);
             check(clearType, "custom controls always request ClearType");
         }
-        Click("Maximum attempts, 2");
+        // Picker actions are synchronous. Pumping unrelated window messages mid-edit
+        // can deactivate the dashboard and dispose the editor before we inspect it.
+        Press("Maximum attempts, 2");
         check(form.Controls.OfType<ValuePicker>().Single().BackColor == form.Colors.Card,
             "open themed picker");
-        Click("Maximum attempts, 2");
+        Press("Maximum attempts, 2");
         check(!form.Controls.OfType<ValuePicker>().Any(), "second click closes the picker");
-        Click("Cooldown after failure, 3 min");
+        Press("Cooldown after failure, 3 min");
         var picker = form.Controls.OfType<ValuePicker>().Single();
         check(form.GetChildAtPoint(new Point(picker.Left + 8, picker.Top + 8)) == picker &&
             form.ClientRectangle.Contains(picker.Bounds), "picker is on top and inside the window");
@@ -118,7 +121,7 @@ internal static class DashboardTests
         check(picker.Controls.Cast<Surface>().Select(c => c.AccessibleName)
             .SequenceEqual(["1 min", "3 min, selected", "5 min", "10 min", "Custom"]),
             "cooldown uses the original presets and Custom");
-        Click("Custom");
+        Press("Custom");
         var editor = picker.Controls.OfType<TextBox>().Single();
         check(editor.Focused && editor.SelectedText == "3" && picker.Source.Width > picker.Width,
             "custom replaces choices with a focused inline field");
@@ -138,24 +141,32 @@ internal static class DashboardTests
         Application.DoEvents();
         check(demo.Settings.CooldownMinutes == 17 && !form.Controls.OfType<ValuePicker>().Any(),
             "Enter saves custom minutes and dismisses");
-        Click("Cooldown after failure, 17 min");
-        Click("Custom, selected");
+        Press("Cooldown after failure, 17 min");
+        Press("Custom, selected");
         editor = form.Controls.OfType<ValuePicker>().Single().Controls.OfType<TextBox>().Single();
         editor.Text = "8";
         Key(editor, Keys.Escape);
         check(!form.Controls.OfType<ValuePicker>().Any() && demo.Settings.CooldownMinutes == 17,
             "Escape retains the previous custom value");
-        Click("Wait before disconnecting, 4 s");
-        Click("Custom");
+        Press("Wait before disconnecting, 4 s");
+        Press("Custom");
         editor = form.Controls.OfType<ValuePicker>().Single().Controls.OfType<TextBox>().Single();
         editor.Text = "13";
-        Click("Apply");
+        Press("Apply");
         check(demo.Settings.GraceSeconds == 13, "checkmark applies a custom delay");
         form.RequestUpdate();
         Application.DoEvents();
-        Click("Wait before disconnecting, 13 s");
+        Press("Wait before disconnecting, 13 s");
         Click("4 s");
         check(demo.Settings.GraceSeconds == 4, "preset restores the default delay");
+        SendMessage(form.Handle, 0x0006, (IntPtr)1, IntPtr.Zero); // WM_ACTIVATE, WA_ACTIVE
+        Press("Cooldown after failure, 17 min");
+        Press("Custom, selected");
+        editor = form.Controls.OfType<ValuePicker>().Single().Controls.OfType<TextBox>().Single();
+        editor.Text = "8";
+        SendMessage(form.Handle, 0x0006, IntPtr.Zero, IntPtr.Zero); // WM_ACTIVATE, WA_INACTIVE
+        check(editor.IsDisposed && !form.Controls.OfType<ValuePicker>().Any() &&
+            demo.Settings.CooldownMinutes == 17, "deactivation closes the editor without saving");
         form.ClientSize = new Size(1600, 860);
         Application.DoEvents();
         check(toggle.Right < Items().Single(c => c.AccessibleName == "Maximum attempts, 2").Left,
