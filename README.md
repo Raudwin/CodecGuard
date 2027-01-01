@@ -1,6 +1,8 @@
 # CodecGuard
 
-[Download 0.1.0 Beta](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15) · [Quick start](docs/onboarding.md) · [Build from source](docs/build.md) · [Support on Ko-fi](https://ko-fi.com/raudwin)
+[Download 0.1.0 Beta](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15) · [Quick start](docs/onboarding.md) · [Build from source](docs/build.md)
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/T5O72BOLQ2)
 
 **See which Bluetooth audio codec Windows chose, and decide whether to try again.**
 
