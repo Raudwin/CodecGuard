@@ -2,7 +2,7 @@
 
 [Experimental 2](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-experimental.2) adds aptX, aptX HD, aptX LL, aptX Adaptive and LDAC. **These targets are provided as-is.** I don’t have a device that negotiates them, so I’ve only tested them in simulation.
 
-Windows still chooses the codec. The menu lists every target, even ones your PC or headphones can’t use. For SBC and AAC, choose the [regular beta](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15).
+Windows still chooses the codec. The menu lists every target, even ones your PC or headphones can’t use. For SBC and AAC, choose the [regular beta](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.1).
 
 ## Run a test
 
@@ -15,7 +15,7 @@ Windows still chooses the codec. The menu lists every target, even ones your PC 
 
 ## Switch back
 
-Choose **Monitor only** and undo any timing changes. Exit the tray and run the [regular beta installer](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15). You can leave your headphones paired.
+Choose **Monitor only** and undo any timing changes. Exit the tray and run the [regular beta installer](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.1). You can leave your headphones paired.
 
 Both builds share timing and startup settings. Each remembers its own headset preferences, **including any automatic recovery you previously enabled**. Check **Devices** after switching.
 

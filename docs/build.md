@@ -9,7 +9,7 @@ dotnet restore CodecGuard.slnx
 dotnet build CodecGuard.slnx -c Release --no-restore
 ~~~
 
-Run the commands below from the repository root. To build a specific release, check out its tag before restoring packages. Use **v0.1.0-beta.15** or **v0.1.0-experimental.2**.
+Run the commands below from the repository root. To build a specific release, check out its tag before restoring packages. Use **v0.1.1** or **v0.1.0-experimental.2**.
 
 ## Try two simulated headsets
 

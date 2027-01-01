@@ -1,6 +1,6 @@
 # CodecGuard
 
-[Download 0.1.0 Beta](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15) · [Quick start](docs/onboarding.md) · [Build from source](docs/build.md)
+[Download 0.1.1 Beta](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.1) · [Quick start](docs/onboarding.md) · [Build from source](docs/build.md)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/T5O72BOLQ2)
 
@@ -28,7 +28,7 @@ Recovery is experimental. It can interrupt playback, route audio to speakers or 
 
 ## Install
 
-1. Download the [official 0.1.0 beta for Windows 11 x64](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15). Choose the **.exe** and its **.sha256** file under Assets. Both builds are unsigned. Follow the release instructions to verify the checksum.
+1. Download the [official 0.1.1 beta for Windows 11 x64](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.1). Choose the **.exe** and its **.sha256** file under Assets. Both builds are unsigned. Follow the release instructions to verify the checksum.
 2. Install the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed. If upgrading, right-click the tray icon and choose **Exit**.
 3. Run Setup normally and approve the prompt with the same Windows administrator account. The tray runs as a regular user. Only the on-demand tracing helper needs elevation during monitoring.
 4. Open CodecGuard and follow [Quick start](docs/onboarding.md). If your headset was already connected, **Codec unknown** can appear until the next connection. Pause playback before reconnecting.

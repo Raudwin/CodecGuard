@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == '' and '$(ExperimentalCodecs)' != 'true'">0.1.1</Version>
+    <Version Condition="'$(Version)' == '' and '$(ExperimentalCodecs)' == 'true'">0.1.0-experimental.2</Version>
+  </PropertyGroup>
+</Project>
