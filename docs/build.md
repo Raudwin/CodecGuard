@@ -27,25 +27,20 @@ Select **Demo 1**, choose **AAC**, then **Simulate SBC**. Check **Activity** to 
 dotnet run --project tests/CodecGuard.Tests -c Release
 ~~~
 
-This console test runner checks event decoding, per-device preferences, retry limits, stale events, and the tray on an interactive Windows desktop. It briefly creates and closes a demo tray icon. A failed check exits with an error.
-
-Append **--drivers** after the argument separator for a read-only check of the sanitized Bluetooth adapter and driver section. It does not open the tray, reconnect devices or save a report.
-
-Append --discover after the argument separator for a live tray discovery check. It requires a paired Classic audio sink, prints friendly names locally and leaves connections alone.
+Run the tests on an interactive Windows desktop. A demo tray icon will appear briefly. For optional checks, add arguments after `--` as shown below.
 
 ~~~powershell
-dotnet run --project tests/CodecGuard.Tests -c Release -- --discover
+dotnet run --project tests/CodecGuard.Tests -c Release -- --discover --probe
 ~~~
 
-Append --probe to check active A2DP endpoint matching, control availability and microphone activity without requesting a disconnect. This requires at least one connected compatible device. If replay inputs contain SBC and AAC for the same device, the test runner also exercises recovery using a simulated radio and synthetic timing.
+| Argument | What it checks |
+|---|---|
+| `--drivers` | Shows the adapter and driver details used in diagnostics. |
+| `--discover` | Lists paired Bluetooth audio devices by name. Requires at least one paired headset. |
+| `--probe` | Checks audio controls and microphone activity without disconnecting a connected headset. |
+| `"D:\captures\sample.etl"` | Replays a local Bluetooth trace. Include at least one successful codec negotiation. |
 
-To test a local Windows Bluetooth ETL recording containing at least one successful A2DP negotiation, append the file path after the argument separator.
-
-~~~powershell
-dotnet run --project tests/CodecGuard.Tests -c Release -- "D:\captures\sample.etl"
-~~~
-
-The replay uses the same event parser as live monitoring. It prints aggregate codec counts. Keep raw recordings private because they can contain identifiers. Do not commit trace exports or machine-specific settings.
+Keep recordings and device names private. Replay uses simulated reconnects.
 
 ## Package the Windows installers
 
@@ -68,8 +63,6 @@ Exit other CodecGuard instances, then run the Release benchmark on an interactiv
 dotnet run --project tests/CodecGuard.Tests -c Release -- --benchmark
 ~~~
 
-The benchmark starts the real tray context and discovery watchers. This test harness runs outside the installed directory, so it only measures discovery and optional replay. See the [installed comparison](benchmark.md) for combined live process results. Each phase settles for four seconds, then measures process CPU over 20 seconds and samples memory at the end. Leave the dashboard idle when it opens. The last phase closes it and keeps the tray running. No forced garbage collection or working set trimming is performed.
+Leave the dashboard idle when it opens. The benchmark measures discovery with the window open and closed. You can append local ETL files after `--benchmark` to include replay. It never requests a reconnect.
 
-Memory results include the test harness. Private working set estimates resident pages exclusive to the process. Total working set includes shareable code and libraries. Private commit can include nonresident memory. CPU percentages use all logical processors. An interval with no measurable CPU time can still include very short bursts.
-
-Optional ETL paths after **--benchmark** preload recorded negotiations when live tracing is unavailable. Replayed events use the current time and can affect memory through trace decoding. This measures a different workload from a live session. The benchmark never initiates a Bluetooth reconnect.
+See [resource measurements](benchmark.md) for results from the installed app with live monitoring.

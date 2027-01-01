@@ -22,7 +22,7 @@ CodecGuard runs quietly in the Windows 11 notification area. **New headsets star
 | **AAC or SBC** | Save a target for this headset and preview retries in Activity. Selecting a codec alone never disconnects you. |
 | **Automatic recovery** | After you opt in for that headset, CodecGuard can request a reconnect when it sees a different recognized codec. You can cancel during the countdown. |
 
-**Windows makes the final choice.** CodecGuard cannot force a codec, install an encoder or add support to your headphones. In a [Q20i test](docs/onboarding.md#beta-14-on-windows-11), one retry restored AAC at 48 kHz. In a [Sony WF-C500 test](docs/tracing.md#wf-c500-recovery-and-cancellation), Windows kept AAC even with SBC selected.
+**Windows makes the final choice.** CodecGuard cannot force a codec, install an encoder or add support to your headphones.
 
 Recovery is experimental. It can interrupt playback, route audio to speakers or leave a headset offline. Microphone checks can miss calls. Keep recovery off when uninterrupted audio matters. [How retries, cancellation and cooldowns work](docs/guide.md#automatic-recovery)
 
@@ -39,11 +39,11 @@ Startup at sign-in is optional. To uninstall, exit the tray and use **Windows Se
 
 The regular beta recognizes **SBC and AAC** for Bluetooth Classic stereo audio (A2DP). It relies on events exposed by Windows and your driver. A connected device may have no codec reading, and a connection alone does not tell you where sound is playing. Hands-free call audio and LE Audio are outside this release.
 
-Hardware testing so far covers a soundcore Q20i and Sony WF-C500 on one MediaTek adapter. Other adapters, simultaneous playback and some driver failures still need testing.
+[Hardware testing](docs/tracing.md#hardware-results) so far covers a soundcore Q20i and Sony WF-C500 on one MediaTek adapter. Other adapters, simultaneous playback and some driver failures still need testing.
 
 ### Experimental build for hardware testers
 
-The [separate experimental release](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-experimental.2) adds **aptX, aptX HD, aptX LL, aptX Adaptive and LDAC** as possible targets. I don’t own a device that negotiates these codecs, so I’ve only tested them with simulated events. **These five targets are unverified on hardware and provided as-is.** Seeing a codec in the menu does not mean your setup supports it.
+The [separate experimental release](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-experimental.2) adds **aptX, aptX HD, aptX LL, aptX Adaptive and LDAC** as possible targets. **These targets are provided as-is.** I’ve only tested them in simulation because I don’t own a device that negotiates them. Seeing a codec in the menu does not mean your setup supports it.
 
 The installers replace each other. Each build keeps separate device preferences and recovery consent. Global settings are shared. [How to test and switch back](docs/experimental.md)
 
