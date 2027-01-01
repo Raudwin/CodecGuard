@@ -22,4 +22,4 @@
 
 ### Return to the regular beta
 
-Select **Monitor only**, restore any timing changes, exit the tray and run the [regular beta installer](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15). Switching back restores that build’s saved device preferences and consent. See the [testing and rollback guide](https://github.com/Raudwin/CodecGuard/blob/main/docs/experimental.md).
+Select **Monitor only**, restore any timing changes, exit the tray and run the [regular beta installer](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.1). Switching back restores that build’s saved device preferences and consent. See the [testing and rollback guide](https://github.com/Raudwin/CodecGuard/blob/main/docs/experimental.md).
