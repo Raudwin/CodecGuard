@@ -1,4 +1,4 @@
-**For hardware testers only. Provided as-is.** This build adds five unverified Bluetooth Classic targets alongside SBC and AAC. All five passed simulated identification and recovery tests. None has been confirmed on compatible hardware.
+**For hardware testers only. Provided as-is.** This build adds five unverified Bluetooth Classic targets alongside SBC and AAC. All five passed simulated identification and recovery tests. I don’t have a device that negotiates any of these five codecs, so I haven’t tested them on real hardware. Detection and recovery may fail even when the codec appears in the menu.
 
 | Target | What to check |
 |---|---|
@@ -10,10 +10,10 @@
 
 ### Install and test
 
-1. Download **CodecGuard-0.1.0-experimental.1-win-x64.exe** and its **.sha256** file. The installer is unsigned. Compare the release checksum with the output of this PowerShell command.
+1. Download **CodecGuard-0.1.0-experimental.2-win-x64.exe** and its **.sha256** file. The installer is unsigned. Compare the release checksum with the output of this PowerShell command.
 
    ~~~powershell
-   Get-FileHash .\CodecGuard-0.1.0-experimental.1-win-x64.exe -Algorithm SHA256
+   Get-FileHash .\CodecGuard-0.1.0-experimental.2-win-x64.exe -Algorithm SHA256
    ~~~
 
 2. Use Windows 11 x64 with the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Exit the tray, run Setup and approve the prompt with the same administrator account. **This replaces the regular build.** Experimental uses separate device profiles and shares global settings.
@@ -22,4 +22,4 @@
 
 ### Return to the regular beta
 
-Select **Monitor only**, restore any timing changes, exit the tray and run the [regular beta installer](https://github.com/Raudwin/CodecGuard/releases). Switching back restores that build’s saved device preferences and consent. See the [testing and rollback guide](https://github.com/Raudwin/CodecGuard/blob/main/docs/experimental.md).
+Select **Monitor only**, restore any timing changes, exit the tray and run the [regular beta installer](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15). Switching back restores that build’s saved device preferences and consent. See the [testing and rollback guide](https://github.com/Raudwin/CodecGuard/blob/main/docs/experimental.md).

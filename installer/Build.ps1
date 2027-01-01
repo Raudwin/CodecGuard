@@ -1,14 +1,14 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$')]
-    [string]$Version = '0.1.0-beta.14',
+    [string]$Version = '0.1.0-beta.15',
     [string]$Compiler,
     [switch]$ExperimentalCodecs,
     [switch]$TestPackage
 )
 $ErrorActionPreference = 'Stop'
 if ($ExperimentalCodecs -and !$PSBoundParameters.ContainsKey('Version')) {
-    $Version = '0.1.0-experimental.1'
+    $Version = '0.1.0-experimental.2'
 }
 if (($ExperimentalCodecs -and $Version -cnotmatch '^\d+\.\d+\.\d+-experimental\.\d+$') -or
     (!$ExperimentalCodecs -and $Version -match 'experimental')) {

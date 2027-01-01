@@ -205,6 +205,11 @@ internal static class DashboardTests
             var repo = Items().Single(c => c.AccessibleName == "CodecGuard by Raudwin");
             var license = Items().Single(c => c.AccessibleName == "CodecGuard, MIT license");
             var credit = Items().Single(c => c.AccessibleName == "Bluetooth Audio Switch, MIT license");
+            var support = Items().Single(c => c.AccessibleName == "Support on Ko-fi");
+            check(support.TabStop && support.AccessibleDescription == "https://ko-fi.com/raudwin" &&
+                support.Left == license.Left && support.Right == license.Right && support.Bottom <= license.Top &&
+                support.Left > Items().Single(c => c.AccessibleName == "Project").Right,
+                "About keeps the keyboard-accessible Ko-fi link beside Project at width " + form.ClientSize.Width);
             check(repo.Top == license.Top && repo.Right < license.Left && repo.Height == license.Height &&
                 license.Left == credit.Left && license.Width == credit.Width && license.Right <= repo.Parent!.Width,
                 "project and credits align license buttons at width " + form.ClientSize.Width);

@@ -1,6 +1,6 @@
 # WinForms dashboard measurements
 
-Local Release build on Windows 11 with .NET 10, 16 logical processors and two paired devices. Each phase settled for four seconds before 20 seconds of idle CPU sampling. Memory is an endpoint snapshot in MiB. The test process includes the harness. See the [benchmark instructions](../README.md#measure-resource-usage) for reproduction.
+Local Release build on Windows 11 with .NET 10, 16 logical processors and two paired devices. Each phase settled for four seconds before 20 seconds of idle CPU sampling. Memory is an endpoint snapshot in MiB. The test process includes the harness. See the [benchmark instructions](build.md#measure-resource-usage) for reproduction.
 
 | Workload | Phase | Private working set | Total working set | Private commit | Process CPU time |
 | --- | --- | ---: | ---: | ---: | ---: |

@@ -6,17 +6,17 @@ Build in a regular PowerShell session on Windows 11 x64 with the .NET 10 SDK and
 .\installer\Build.ps1
 ~~~
 
-The script publishes both projects in Release mode and packages them into **artifacts\installer\CodecGuard-0.1.0-beta.14-win-x64.exe**. The build is framework-dependent and unsigned. Setup checks for stable x64 .NET 10 and Windows Desktop runtimes before it installs anything. It does not download dependencies automatically.
+The script publishes both projects in Release mode and packages them into **artifacts\installer\CodecGuard-0.1.0-beta.15-win-x64.exe**. The build is framework-dependent and unsigned. Setup checks for stable x64 .NET 10 and Windows Desktop runtimes before it installs anything. It does not download dependencies automatically.
 
-Use **-Version 0.1.0-beta.15** to set a different version or **-Compiler 'D:\Tools\Inno Setup 7\ISCC.exe'** to choose a compiler. The adjacent **.sha256** file records the checksum of that build. Compare it with the output of
+Use **-Version 0.1.0-beta.16** to set a different version or **-Compiler 'D:\Tools\Inno Setup 7\ISCC.exe'** to choose a compiler. The adjacent **.sha256** file records the checksum of that build. Compare it with the output of
 
 ~~~powershell
-Get-FileHash .\artifacts\installer\CodecGuard-0.1.0-beta.14-win-x64.exe -Algorithm SHA256
+Get-FileHash .\artifacts\installer\CodecGuard-0.1.0-beta.15-win-x64.exe -Algorithm SHA256
 ~~~
 
 ## Experimental codecs
 
-Run `.\installer\Build.ps1 -ExperimentalCodecs` to build **CodecGuard-0.1.0-experimental.1-win-x64.exe**. The switch compiles both programs with the experimental codec catalog and a separate helper handshake. Custom versions for this build must follow `x.y.z-experimental.N`. Both installers use the same install location and helper task. See the [testing and rollback instructions](../docs/experimental.md).
+Run `.\installer\Build.ps1 -ExperimentalCodecs` to build **CodecGuard-0.1.0-experimental.2-win-x64.exe**. The switch compiles both programs with the experimental codec catalog and a separate helper handshake. Custom versions for this build must follow `x.y.z-experimental.N`. Both installers use the same install location and helper task. See the [testing and rollback instructions](../docs/experimental.md).
 
 Run both test configurations from the repository root. Keep output directories separate so each check runs against the intended catalog.
 

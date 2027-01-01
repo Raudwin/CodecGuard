@@ -7,6 +7,7 @@ namespace CodecGuard.Tray;
 internal sealed partial class Dashboard
 {
     internal const string Repository = "https://github.com/Raudwin/CodecGuard";
+    private const string SupportUrl = "https://ko-fi.com/raudwin";
     private const string SwitchRepository = "https://github.com/chrispoulter/bluetooth-audio-switch";
     internal static readonly string Build = typeof(Dashboard).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
@@ -35,7 +36,17 @@ internal sealed partial class Dashboard
             Detail("Devices", $"{app.Devices.Values.Count(d => d.Connected == true)} connected  ·  {app.Devices.Count} known");
         }, () =>
         {
-            Section("Project");
+            const int linkWidth = 136;
+            y += 7;
+            Add(body, "Project", x, y, width - linkWidth - 8, 30, c =>
+                c.Text("Project", 0, 0, c.W, c.H, 16, c.P.Ink, true));
+            Add(body, "Support on Ko-fi", x + width - linkWidth, y, linkWidth, 30, c =>
+            {
+                var color = c.Hot ? c.P.Accent : c.P.Muted;
+                c.Text("Support on Ko-fi", 10, 0, c.W - 32, c.H, 13, color, center: true);
+                c.Symbol("\uE8A7", c.W - 22, 5, 20, 12, color);
+            }, () => OpenLink(SupportUrl), SupportUrl);
+            y += 37;
             ProjectLinks("CodecGuard", "Raudwin", Repository, "CodecGuard.LICENSE.txt");
             Section("Credits");
             ProjectLinks("Bluetooth Audio Switch", "Chris Poulter", SwitchRepository, "BluetoothAudioSwitch.LICENSE.txt");

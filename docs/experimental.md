@@ -1,6 +1,6 @@
 # Testing experimental Bluetooth codecs
 
-**Experimental 1 is provided as-is.** All five extra targets have been exercised with simulated events. None has been verified on compatible headphones. Choose [the regular beta](https://github.com/Raudwin/CodecGuard/releases) for SBC and AAC.
+**Experimental 2 is provided as-is.** All five extra targets have been exercised with simulated events. None has been verified on compatible headphones. Choose [the regular beta](https://github.com/Raudwin/CodecGuard/releases/tag/v0.1.0-beta.15) for SBC and AAC.
 
 ## What a target does
 
@@ -22,7 +22,7 @@ See [Microsoft's Windows codec table](https://learn.microsoft.com/en-us/windows-
 
 ## Run a test
 
-1. Exit CodecGuard from the tray. Check the SHA-256 digest of **CodecGuard-0.1.0-experimental.1-win-x64.exe** against its release checksum. Run the unsigned installer on Windows 11 x64 with the .NET 10 Desktop Runtime. Confirm the experimental version in **About**.
+1. Exit CodecGuard from the tray. Check the SHA-256 digest of **CodecGuard-0.1.0-experimental.2-win-x64.exe** against its release checksum. Run the unsigned installer on Windows 11 x64 with the .NET 10 Desktop Runtime. Confirm the experimental version in **About**.
 2. Start in **Monitor only**. Check **Settings** for active monitoring. Reconnect once and check **Activity**. If the codec is unknown, record that result. A codec observed on another platform does not establish support on this Windows PC.
 3. Choose a supported target in **Devices**. This only previews retries. For a live test, pause playback, end calls, set **Maximum attempts** to 1 and explicitly enable recovery for this device. Audio may switch to speakers. Do not test during a call.
 4. If a different recognized codec appears, observe the retry. Record the initial codec, the requested target and the final codec separately. If needed, use **Cancel retry**. If the headset stays offline, reconnect manually in Windows Bluetooth settings.
